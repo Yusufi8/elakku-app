@@ -23,14 +23,12 @@ jobs:
   smoke:
     strategy:
       fail-fast: false
+      # macOS only on the private repository, which tests the very code the public copy is made from: on the public
+      # one GitHub often has no macOS machine for us and cancels the job after 15 minutes (25 Dec, decision 95).
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    # On the public repository GitHub often has no macOS machine for us (25 Dec: "not acquired by Runner… capacity
-    # constraints"): there a macOS job that never ran is a warning, not a failure. The private repository, where
-    # macOS machines come, still fails on any macOS problem.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && !github.event.repository.private }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -42,17 +40,11 @@ jobs:
   launcher:
     strategy:
       fail-fast: false
+      # The same four on the private repository; macOS left out on the public one (see smoke above). The last
+      # Windows run uses whatever Python the machine has.
       matrix:
-        include:
-          - {os: ubuntu-24.04, launcher: Elakku-Linux.sh, force_uv: "1"}
-          - {os: macos-latest, launcher: Elakku-macOS.command, force_uv: "1"}
-          - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "1"}
-          - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "0"}  # whatever Python the machine has
+        include: ${{ fromJSON(github.event.repository.private && '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"macos-latest","launcher":"Elakku-macOS.command","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]' || '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]') }}
     runs-on: ${{ matrix.os }}
-    # On the public repository GitHub often has no macOS machine for us (25 Dec: "not acquired by Runner… capacity
-    # constraints"): there a macOS job that never ran is a warning, not a failure. The private repository, where
-    # macOS machines come, still fails on any macOS problem.
-    continue-on-error: ${{ matrix.os == 'macos-latest' && !github.event.repository.private }}
     timeout-minutes: 30
     env:
       ELAKKU_LAUNCHER_CHECK: "1"

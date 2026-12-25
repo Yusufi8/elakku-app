@@ -66,6 +66,7 @@ wait_for_visits() {  # until Elakku's log has $1 visits from the app; Chrome's f
       return 0
     fi
     if [ $((i % 5)) -eq 0 ]; then
+      dump && not_responding
       tap "Accept & continue" "Accept and continue" "Use without an account" "No thanks" "No, thanks" \
           "Continue" "Got it" "Not now" || true
     fi
@@ -100,11 +101,27 @@ adb shell am set-debug-app --persistent com.android.chrome || true
 adb reverse tcp:8000 tcp:8000
 adb install -r "$APK"
 
+not_responding() {  # a slow emulator's own "… isn't responding" box (the Pixel Launcher's, 25 Dec) covers the app: Wait
+  if grep -q "isn't responding\|isn&apos;t responding" ui.xml 2>/dev/null; then
+    local xy
+    xy=$(where "Wait")
+    if [ -n "$xy" ]; then
+      echo "The emulator showed \"isn't responding\" for one of its own apps: tapping Wait"
+      # shellcheck disable=SC2086
+      adb shell input tap $xy
+      sleep 2
+    fi
+  fi
+}
+
 wait_for_text() {  # until a view on screen shows exactly this text
   local _
-  for _ in $(seq 1 30); do
-    if dump && grep -q -F "text=\"$1\"" ui.xml; then
-      return 0
+  for _ in $(seq 1 45); do
+    if dump; then
+      if grep -q -F "text=\"$1\"" ui.xml; then
+        return 0
+      fi
+      not_responding
     fi
     sleep 2
   done
