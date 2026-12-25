@@ -3,6 +3,8 @@ details and secrets, as a fresh git repository with one commit (no old history).
 
     python scripts/public_export.py ../elakku-public            build and check (nothing is pushed)
     python scripts/public_export.py ../elakku-public --check    only check an existing copy
+    python scripts/public_export.py ~/elakku-public --update    refresh the published copy (a new commit, checked),
+                                                                 then: git -C ~/elakku-public push
 
 The personal words to look for come from scripts/.private-markers (one per line, never committed: .gitignore), plus
 patterns for secrets and this computer's paths. Any hit stops the export and lists file:line (not the word).
@@ -93,6 +95,36 @@ def commit(target: Path, message: str) -> None:
     print(f"One commit, author {NAME} <{EMAIL}>.")
 
 
+def update(target: Path) -> int:
+    """Refresh the public copy's files from the last commit, keeping its own history; commit only when checked."""
+    import tempfile
+    if not (target / ".git").exists():
+        sys.exit(f"{target} isn't a published copy (no .git). Build one first, without --update.")
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = Path(tmp) / "copy"
+        build(fresh)
+        found = leaks(fresh)
+        if found:
+            print(f"Not safe to publish: {len(found)} hit(s).")
+            print("\n".join(found[:200]))
+            return 1
+        for old in target.iterdir():
+            if old.name != ".git":
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
+        for new in fresh.iterdir():
+            shutil.move(str(new), target / new.name)
+    git = lambda *a: subprocess.run(["git", "-c", f"user.name={NAME}", "-c", f"user.email={EMAIL}", *a], cwd=target,
+                                    capture_output=True, text=True)
+    git("add", "-A")
+    if not git("status", "--porcelain").stdout.strip():
+        print("Nothing changed since the last publish.")
+        return 0
+    version = subprocess.run(["git", "describe", "--tags", "--always"], cwd=HERE, capture_output=True, text=True).stdout.strip()
+    git("commit", "-q", "-m", f"Update from {version}")
+    print(f"Checked and committed. Publish with: git -C {target} push   (and a new tag, e.g. v1.0.1, for a release)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
@@ -100,6 +132,8 @@ def main(argv: list[str]) -> int:
     target = Path(argv[0]).expanduser().resolve()
     if target == HERE or HERE in target.parents:
         sys.exit("Put the public copy outside this folder.")
+    if "--update" in argv:
+        return update(target)
     if "--check" not in argv:
         build(target)
     found = leaks(target)
