@@ -29,6 +29,8 @@ SECRETS = [r"\bgsk_[A-Za-z0-9]{20,}", r"\bhf_[A-Za-z0-9]{20,}", r"\bsk-or-[A-Za-
            r"\b[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}", r"\bghp_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{30,}",
            r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bLenovo\b",
            r"(?<![\w-])elakku\.onrender\.com"]  # the owner's own server (examples say your-elakku.onrender.com)
+# Addresses that are public by definition (the public repository itself), removed from a line before it's checked.
+ALLOWED = re.compile(r"\bYusufi8/elakku-app\b")
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".pdf", ".zip"}
 NAME, EMAIL = "Elakku", "elakku@users.noreply.github.com"  # a neutral author for the public commit
 
@@ -58,6 +60,7 @@ def leaks(root: Path) -> list[str]:
             continue
         rel = f.relative_to(root)
         for n, line in enumerate(lines, 1):
+            line = ALLOWED.sub("", line)
             for i, rx in words:
                 if rx.search(line):
                     out.append(f"{rel}:{n}: personal word #{i}")

@@ -8,7 +8,9 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
+
+import httpx
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -17,7 +19,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy.orm import Session
 
 from .static_files import CachedStatic
-from .config import APP_NAME, DATA_DIR, GATEWAY_SECRET, HOSTED, HOST, ONLINE_URL, PORT, PUBLIC_URL, ROOT, log
+from .config import APP_NAME, DATA_DIR, GATEWAY_SECRET, HOSTED, HOST, ONLINE_URL, PORT, PROJECT_URL, PUBLIC_URL, ROOT, log
 from .base_cvs import BASE_CVS, bases_for, choose_base
 from .capture import from_link, guess_fields
 from .channels import CHANNELS, detect as detect_channel, mailto
@@ -170,7 +172,7 @@ def page(request: Request, name: str, **ctx):
     from . import worker
     return templates.TemplateResponse(request, name, {"statuses": STATUSES, "now_hour": datetime.now().hour, "waiting_n": waiting_count(),
                                                       "helper": worker.helper_only() and {**worker.load(), "online": _online_url()},
-                                                      "asset_v": asset_version(), "remote": HOSTED or not auth.is_local(request),
+                                                      "asset_v": asset_version(), "project_url": PROJECT_URL, "remote": HOSTED or not auth.is_local(request),
                                                       "reasons": reasons_for(load_profile()), "hosted": HOSTED, "app_name": APP_NAME,
                                                       "inbox": request.headers.get("x-elakku-inbox", "") if HOSTED else "",
                                                       "account": request.headers.get("x-elakku-user", "") if HOSTED else "",
@@ -181,7 +183,7 @@ def page(request: Request, name: str, **ctx):
 def dashboard(request: Request, msg: str = "", db: Session = Depends(get_db)):
     jobs = db.query(Job).all()
     if not jobs and is_new_profile(load_profile()) and not cvimport.load_draft():
-        return RedirectResponse("/setup", status_code=303)  # a fresh install starts with the welcome page
+        return RedirectResponse("/welcome", status_code=303)  # a fresh install starts with the welcome wizard
     after = lambda s: STATUSES.index(s)
     counts = {
         "discovered": len(jobs),
@@ -848,13 +850,14 @@ def connections_online_copy(profile: str = Form(""), db: Session = Depends(get_d
 
 
 @app.post("/connections/gmail")
-def connections_gmail(address: str = Form(...), app_password: str = Form(...)):
+def connections_gmail(address: str = Form(...), app_password: str = Form(...), next: str = Form("")):
     from .connectors import gmail
     try:
         gmail.connect(address, app_password)
     except gmail.GmailError as e:
-        return RedirectResponse(f"/connections?error={e}", status_code=303)
-    return RedirectResponse("/connections?msg=Gmail connected. Click Sync now to read your job emails.", status_code=303)
+        return _back(next or "/connections", error=str(e))
+    return _back(next or "/connections", msg="Gmail connected. Click Sync now to read your job emails."
+                 if not next else "Gmail connected: job alerts are read from it, and applications can be sent from it.")
 
 
 @app.post("/connections/gmail/settings")
@@ -1507,6 +1510,8 @@ async def profile_save(request: Request, db: Session = Depends(get_db)):
         back = re.sub(r"[^a-z]", "", form.get("section", ""))
         return RedirectResponse(f"/profile?error={quote(str(e)[:200])}" + (f"&edit={back}" if back else ""), status_code=303)
     cvimport.discard_draft()
+    if draft and 1 <= settings.load()["onboarding_step"] <= 6:  # the welcome wizard: on to the job search step
+        return RedirectResponse("/welcome?step=3&msg=" + quote("Your profile is saved."), status_code=303)
     if draft and not (profile.get("preferences") or {}).get("target_roles"):
         return RedirectResponse("/setup/search", status_code=303)  # a new profile from a CV: one short step to the first jobs
     section = re.sub(r"[^a-z]", "", form.get("section", ""))  # back to the card you edited
@@ -1561,6 +1566,124 @@ def search_defaults(profile: dict) -> dict:
             or ([home.split(",")[-1].strip()] if "," in home else [])}
 
 
+WELCOME_STEPS = ["Welcome", "Your CV", "Your search", "AI", "Connect", "Ready"]
+PULL: dict = {"state": "", "done": 0, "total": 0, "error": ""}  # the local AI model being downloaded
+
+
+def ollama_install_command() -> str:
+    """The one line that installs Ollama (the free local AI) on this kind of computer."""
+    import sys
+    if os.name == "nt":
+        return "winget install --id Ollama.Ollama -e"
+    if sys.platform == "darwin":
+        return "brew install ollama   (or download it from ollama.com/download)"
+    return "curl -fsSL https://ollama.com/install.sh | sh"
+
+
+def qr_svg(text: str) -> str:
+    """A QR code for a link, as an inline picture (scan it with the phone's camera)."""
+    import segno
+    return segno.make(text, error="m").svg_inline(scale=4, dark="#111", light="#fff", border=2)
+
+
+@app.get("/welcome", response_class=HTMLResponse)
+def welcome(request: Request, step: int = 0, msg: str = "", error: str = "", db: Session = Depends(get_db)):
+    """The welcome wizard: six short steps from nothing to the first jobs and a linked phone (Sprint 10)."""
+    from . import ai as ai_mod, telegram
+    from .connectors import gmail
+    from .fields import CHOICES, field_ids
+    saved = settings.load()["onboarding_step"]
+    step = max(1, min(6, step or (saved if 1 <= saved <= 6 else 1)))
+    if saved < 7 and step > saved:
+        settings.save(onboarding_step=step)
+    draft = cvimport.load_draft()
+    profile = draft["profile"] if draft else load_profile()
+    ctx = {"step": step, "steps": WELCOME_STEPS, "msg": msg, "error": error, "new": is_new_profile(profile)}
+    if step == 2:
+        ctx.update(ai=ai_status(), draft=bool(draft), person=profile.get("name", ""))
+    elif step == 3:
+        ctx.update(d=search_defaults(profile), field_choices=CHOICES, my_fields=field_ids(profile))
+    elif step == 4:
+        status = ai_mod.ai_status()
+        ctx.update(ai=status, advice=ai_mod.recommend(), cfg=ai_mod.ai_settings(), free_ai=ai_mod.FREE,
+                   model=ai_mod.OLLAMA_MODEL, install_cmd=ollama_install_command(), pull=PULL,
+                   local_ready=status.get("available") and ai_mod.ai_settings()["provider"] == "local")
+    elif step == 5:
+        tg = telegram.load()
+        link = f"https://t.me/{tg['bot']}?start={tg['code']}" if tg.get("bot") and tg.get("code") and not tg.get("chat_id") else ""
+        ctx.update(tg=tg, tg_on=bool(telegram.token()) and not HOSTED, tg_link=link, tg_qr=qr_svg(link) if link else "",
+                   gmail_on=gmail.is_connected(), g=gmail.load_settings(), discord=_discord_state(), relay=_relay_state(),
+                   storage=__import__("app.connectors.secrets", fromlist=["x"]).backend_name())
+    elif step == 6:
+        from . import share
+        here = [a["url"] for a in auth.addresses(PORT) if not LOCAL_LINK.match(a["url"])]
+        sh = share.status()
+        ctx.update(lan=here, lan_qr=qr_svg(here[0]) if here else "", has_password=auth.has_password(),
+                   share=sh, share_qr=qr_svg(sh["url"]) if sh.get("url") else "", tg_linked=telegram_linked(),
+                   jobs=db.query(Job).count())
+    return page(request, "welcome.html", **ctx)
+
+
+LOCAL_LINK = re.compile(r"https?://(127\.|localhost|\[::1\])")
+
+
+@app.post("/share")
+def share_toggle(action: str = Form("start"), next: str = Form("/connections")):
+    """Share this Elakku through a private link (app/share.py), or stop sharing. A password comes first."""
+    from . import share, telegram
+    if HOSTED:
+        raise HTTPException(404)
+    if action == "stop":
+        share.stop()
+        return _back(next, msg="Sharing stopped: the private link no longer works.")
+    if not auth.has_password():
+        return _back(next, error="Set a password first (Connections → Other devices): anyone with the link would "
+                                 "otherwise reach your Elakku.")
+    share.start(PORT, notify=telegram.notify)
+    return _back(next, msg="Making your private link: it appears here in about half a minute (refresh), and in Telegram.")
+
+
+@app.post("/welcome/done")
+def welcome_done():
+    settings.save(onboarding_step=7)
+    return RedirectResponse("/?msg=" + quote("You're set up. New jobs come every morning: say yes or no, check the CV, "
+                                             "approve, and Elakku does the rest."), status_code=303)
+
+
+@app.post("/welcome/ai/pull")
+def welcome_ai_pull():
+    """Download the local AI model in the background (Ollama's own download, with progress)."""
+    from . import ai as ai_mod
+    if PULL["state"] == "downloading":
+        return {"ok": True}
+    PULL.update(state="downloading", done=0, total=0, error="")
+
+    def run():
+        try:
+            with httpx.stream("POST", f"{ai_mod.OLLAMA_URL}/api/pull", json={"model": ai_mod.OLLAMA_MODEL, "stream": True},
+                              timeout=httpx.Timeout(30, read=600)) as r:
+                for line in r.iter_lines():
+                    if not line.strip():
+                        continue
+                    d = json.loads(line)
+                    if d.get("error"):
+                        raise ValueError(d["error"])
+                    if d.get("total"):
+                        PULL.update(done=d.get("completed", 0), total=d["total"])
+            ai_mod.save_ai_settings("local", "", "")
+            PULL.update(state="ready")
+        except Exception as e:  # Ollama not running, no internet, out of disk space
+            PULL.update(state="failed", error=str(e)[:200] or type(e).__name__)
+    import threading
+    threading.Thread(target=run, daemon=True, name="ollama-pull").start()
+    return {"ok": True}
+
+
+@app.get("/welcome/ai/pull")
+def welcome_ai_pull_status():
+    return PULL
+
+
 @app.get("/setup/search", response_class=HTMLResponse)
 def setup_search_page(request: Request, error: str = ""):
     """The one step between a profile and the first jobs: which jobs, and where."""
@@ -1570,20 +1693,45 @@ def setup_search_page(request: Request, error: str = ""):
 @app.post("/setup/search")
 def setup_search_save(roles: str = Form(""), places: str = Form(""), relocate: str = Form(""), mode: str = Form(""),
                       pay_min: str = Form(""), pay_target: str = Form(""), notice: str = Form(""), skip: str = Form(""),
-                      countries: str = Form(""), currency: str = Form(""), db: Session = Depends(get_db)):
+                      countries: str = Form(""), currency: str = Form(""), fields: list[str] = Form([]),
+                      next: str = Form(""), db: Session = Depends(get_db)):
     from . import firstrun
+    from .fields import FIELDS
     try:
+        if fields:  # the field(s) you ticked in the welcome wizard: they decide how jobs are scored
+            profile = load_profile()
+            profile.setdefault("preferences", {})["fields"] = [f for f in fields if f in FIELDS]
+            save_profile(profile)
         started = firstrun.save(db, skip=skip, roles=roles, places=places, relocate=relocate, mode=mode, pay_min=pay_min,
                                 pay_target=pay_target, notice=notice, countries=countries, currency=currency)
     except ValueError as e:
-        return RedirectResponse("/setup/search?error=" + quote(str(e)), status_code=303)
+        return _back(next or "/setup/search", error=str(e))
     msg = ("Looking for your first jobs now: they appear here in a few minutes. Then decide on each one under Swipe."
            if started else "Saved. A job search is already running: its jobs appear here when it ends.")
-    return RedirectResponse("/?msg=" + quote(msg), status_code=303)
+    return _back(next or "/", msg=msg)
+
+
+def _back(url: str, msg: str = "", error: str = "", anchor: str = "") -> RedirectResponse:
+    """Back to a page of this site with a message: the welcome wizard's next step, or where the form came from."""
+    url = auth.safe_next(url)
+    words = ("error=" + quote(error)) if error else ("msg=" + quote(msg)) if msg else ""
+    if words:
+        url += ("&" if "?" in url else "?") + words
+    return RedirectResponse(url + (f"#{anchor}" if anchor else ""), status_code=303)
 
 
 @app.post("/setup/import")
-async def setup_import(cv: UploadFile = File(...)):
+async def setup_import(cv: UploadFile = File(...), next: str = Form("")):
+    if next:  # from the welcome wizard: its errors show there
+        response = await _setup_import(cv)
+        where = response.headers.get("location", "")
+        if where.startswith("/setup?error="):
+            return _back(next, error=unquote(where.split("=", 1)[1]))
+        return response
+    return await _setup_import(cv)
+
+
+async def _setup_import(cv: UploadFile):
     suffix = Path(cv.filename or "").suffix.lower()
     if suffix == ".zip":  # LinkedIn's export of your own data: profile, jobs, education, skills and connections
         from . import linkedin_export
@@ -1712,7 +1860,7 @@ def devices_save(request: Request, action: str = Form(...), password: str = Form
 
 
 @app.post("/connections/telegram")
-def telegram_save(action: str = Form(...), bot_token: str = Form("")):
+def telegram_save(action: str = Form(...), bot_token: str = Form(""), next: str = Form("")):
     from . import telegram
     try:
         if action == "connect":
@@ -1725,8 +1873,8 @@ def telegram_save(action: str = Form(...), bot_token: str = Form("")):
             telegram.disconnect()
             msg = "Telegram disconnected. Delete the bot in @BotFather if you don't need it any more."
     except Exception as e:
-        return RedirectResponse("/connections?error=" + quote(f"Telegram: {e}") + "#telegram", status_code=303)
-    return RedirectResponse("/connections?msg=" + quote(msg) + "#telegram", status_code=303)
+        return _back(next or "/connections", error=f"Telegram: {e}", anchor="" if next else "telegram")
+    return _back(next or "/connections", msg=msg, anchor="" if next else "telegram")
 
 
 @app.post("/connections/discord")
@@ -1808,7 +1956,7 @@ def job_send(job_id: int, to: str = Form(""), with_letter: str = Form(""), body:
 
 @app.post("/connections/ai")
 def ai_save(action: str = Form("save"), provider: str = Form("local"), model: str = Form(""), api_key: str = Form(""),
-            free_key: str = Form("")):
+            free_key: str = Form(""), next: str = Form("")):
     """Choose local AI, a free online AI or Claude (with the person's own key), test it, or remove the keys."""
     from . import ai
     try:
@@ -1827,10 +1975,10 @@ def ai_save(action: str = Form("save"), provider: str = Form("local"), model: st
                     raise ValueError("The AI answered, but not as expected. Try again.")
                 msg = f"{status['message'].split('.')[0]}: it answered."
     except (ValueError, ai.AIError) as e:
-        return RedirectResponse("/connections?error=" + quote(f"AI: {e}") + "#ai", status_code=303)
+        return _back(next or "/connections", error=f"AI: {e}", anchor="" if next else "ai")
     except Exception as e:  # e.g. Ollama not running during a test
-        return RedirectResponse("/connections?error=" + quote(f"AI: {type(e).__name__}") + "#ai", status_code=303)
-    return RedirectResponse("/connections?msg=" + quote(msg) + "#ai", status_code=303)
+        return _back(next or "/connections", error=f"AI: {type(e).__name__}", anchor="" if next else "ai")
+    return _back(next or "/connections", msg=msg, anchor="" if next else "ai")
 
 
 @app.post("/telegram/command")

@@ -70,3 +70,29 @@ jobs:
           if not "%CODE%"=="0" exit /b %CODE%
           findstr /c:"Getting Elakku ready" second.log && exit /b 1
           exit /b 0
+
+  one-line-install:
+    # The one-line install (install/install.sh, install/install.ps1) on real machines, from the public release.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ELAKKU_LAUNCHER_CHECK: "1"
+      ELAKKU_NO_SHORTCUT: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Throwaway folders for the app and its data
+        shell: bash
+        run: |
+          echo "ELAKKU_APP_DIR=$RUNNER_TEMP/elakku-app" >> "$GITHUB_ENV"
+          echo "ELAKKU_MINE_DIR=$RUNNER_TEMP/elakku-home" >> "$GITHUB_ENV"
+      - name: curl … | bash
+        if: runner.os != 'Windows'
+        run: cat install/install.sh | bash
+      - name: irm … | iex
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-Content -Raw install\install.ps1 | Invoke-Expression

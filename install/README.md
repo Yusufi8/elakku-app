@@ -1,3 +1,29 @@
+# Install Elakku
+
+## The quickest way: one line
+
+Copy one line, paste it, press Enter. It downloads Elakku, gets Python if your computer doesn't have it, starts
+Elakku and opens it in your browser, where a short guide (6 steps, about 10 minutes) sets up your CV, the jobs you
+want, the AI and your phone. Nothing needs admin rights.
+
+**Windows:** open the Start menu, type **PowerShell**, open it, and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.ps1 | iex
+```
+
+**macOS:** open **Terminal** (Spotlight → Terminal); **Linux:** open a terminal. Paste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.sh | bash
+```
+
+Elakku goes into a folder called `Elakku-app` in your home folder, and your data into `Elakku`. Windows gets an
+**Elakku** shortcut on the desktop and in the Start menu, Linux one in the applications menu. To update later, run the
+same line again: your data and settings stay.
+
+Prefer not to use a terminal at all? Use the double-click way below.
+
 # Start Elakku with a double-click
 
 You don't need to install anything first, Python included, and you never have to type in a terminal. Elakku runs on

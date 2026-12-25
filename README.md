@@ -11,7 +11,8 @@ Nothing is sent or submitted until you approve it, from a phone or a laptop: Tel
 
 | You want | Use | Guide |
 |---|---|---|
-| **The easiest way: no Python, no terminal** | Download the zip from Releases, unzip, double-click `Elakku-Windows.cmd`, `Elakku-macOS.command` or `Elakku-Linux.sh` | [install/README.md](install/README.md) |
+| **The easiest way: one line** | Windows (PowerShell): `irm https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.ps1 \| iex` · macOS / Linux (Terminal): `curl -fsSL https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.sh \| bash`. It installs, starts and opens Elakku, and a guide walks you through the rest | [install/README.md](install/README.md) |
+| No terminal at all | Download the zip from Releases, unzip, double-click `Elakku-Windows.cmd`, `Elakku-macOS.command` or `Elakku-Linux.sh` | [install/README.md](install/README.md) |
 | Your bot awake around the clock, free | A tiny relay in your own free Cloudflare account (no card), set up from Connections → Always on | [relay/README.md](relay/README.md) |
 | Discord instead of (or as well as) Telegram | A Discord bot's token in Connections → Discord | Connections page |
 | It on your own computer only | Python 3.10+, `./setup.sh`, then `./run.sh` | [INSTALL.md](INSTALL.md) |

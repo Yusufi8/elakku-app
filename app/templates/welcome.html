@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% block title %}Welcome · step {{ step }} of 6 · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="wizard">
+<nav class="wizard-progress" aria-label="Setup steps">
+  <ol>{% for name in steps %}
+    <li class="{{ 'done' if loop.index < step }}{{ ' now' if loop.index == step }}">
+      {% if loop.index < step %}<a href="/welcome?step={{ loop.index }}">{% endif %}<span class="dot" aria-hidden="true">{{ '✓' if loop.index < step else loop.index }}</span><span class="label">{{ name }}</span>{% if loop.index < step %}</a>{% endif %}
+      {% if loop.index == step %}<span class="visually-hidden">(this step)</span>{% endif %}
+    </li>{% endfor %}</ol>
+  <p class="small muted" aria-live="polite">Step {{ step }} of 6</p>
+</nav>
+{% if error %}<div class="notice warn" role="alert">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+
+{% if step == 1 %}
+<section class="panel wizard-step">
+  <h1>Welcome to {{ app_name }}</h1>
+  <p class="lead">Your free job-search assistant. It finds jobs that fit you, makes a CV for each one, and applies when you say yes.</p>
+  <ol class="how-it-works">
+    <li><b>🔎 Finds jobs</b><span>every morning, from many job sites and company pages, scored against you</span></li>
+    <li><b>📄 Makes your CV</b><span>for each job you like, only from facts in your profile; nothing invented</span></li>
+    <li><b>✅ You approve</b><span>with one tap, on this computer or in Telegram on your phone</span></li>
+    <li><b>📮 Applies and follows up</b><span>by email from your Gmail or on the company's form, and tracks the replies</span></li>
+  </ol>
+  <ul class="small">
+    <li><b>Free.</b> No account with us, no subscription.</li>
+    <li><b>Private.</b> Your CV and data stay {{ 'in your account' if hosted else 'on this computer' }}.</li>
+    <li><b>You're in charge.</b> Nothing reaches an employer without your tap.</li>
+  </ul>
+  <p class="small muted">Setup takes about 10 minutes: your CV, the jobs you want, the AI, and your phone. You can skip any step and come back.</p>
+  <div class="actions"><a class="btn" href="/welcome?step=2">Let's start</a></div>
+</section>
+
+{% elif step == 2 %}
+<section class="panel wizard-step">
+  <h1>Your CV</h1>
+  <p>{{ app_name }} reads your CV once and fills in your profile: contact details, jobs, achievements, projects, education and
+    skills. You check it before anything is saved. Every CV it makes later comes from this profile.</p>
+  {% if not new %}<p class="small ok">✓ You have a profile{% if person %} ({{ person }}){% endif %}. Upload again only to replace it.</p>{% endif %}
+  <form method="post" action="/setup/import" enctype="multipart/form-data"
+        onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Reading it… (up to a minute or two)'">
+    <input type="hidden" name="next" value="/welcome?step=2">
+    <label for="cv"><b>Your CV</b> <span class="small muted">PDF or Word; or your LinkedIn profile saved as PDF; or LinkedIn's data zip</span></label>
+    <input id="cv" type="file" name="cv" accept=".pdf,.docx,.txt,.zip" required>
+    <div class="actions"><button>Read my CV</button></div>
+  </form>
+  <details class="small"><summary>How to get your LinkedIn profile as a PDF</summary>
+    <ol><li>Open your profile on LinkedIn.</li><li>Click <b>Resources</b> (or <b>More</b>) → <b>Save to PDF</b>.</li><li>Upload that file here.</li></ol></details>
+  <p class="small muted">{% if ai.available %}The AI helps read it.{% else %}No AI yet, so {{ app_name }} reads your CV by its headings (Experience,
+    Education, Skills…) and copies each line word for word. That works; the AI step comes next.{% endif %}
+    {{ app_name }} never signs in to LinkedIn.</p>
+  <div class="actions wizard-nav">
+    <a class="btn ghost" href="/welcome?step=1">Back</a>
+    <a class="btn secondary" href="/welcome?step=3">{{ 'Continue' if not new else 'Skip for now' }}</a>
+    {% if new %}<a class="small" href="/profile">or type my details by hand</a>{% endif %}
+  </div>
+</section>
+
+{% elif step == 3 %}
+<form method="post" action="/setup/search" class="panel wizard-step setup-search">
+  <input type="hidden" name="next" value="/welcome?step=4">
+  <h1>The jobs you want</h1>
+  <p>{{ app_name }} searches for these every day and scores each job against them. Change them any time under My profile.</p>
+
+  <fieldset class="field-chips">
+    <legend><b>1. Your field</b> <span class="small muted">tick one or two; it decides which skills count</span></legend>
+    {% for key, label in field_choices %}
+    <label><input type="checkbox" name="fields" value="{{ key }}"{{ ' checked' if key in my_fields }}> <span>{{ label }}</span></label>
+    {% endfor %}
+  </fieldset>
+
+  <label for="roles"><b>2. Job titles</b> <span class="small muted">one per line{% if d.roles %}; from your CV, change them freely{% endif %}</span></label>
+  <textarea id="roles" name="roles" rows="3" required placeholder="Odoo Developer&#10;ERP Consultant">{{ d.roles|join('\n') }}</textarea>
+
+  <label for="places"><b>3. Where</b> <span class="small muted">cities, countries or Remote, one per line, best first</span></label>
+  <textarea id="places" name="places" rows="3" placeholder="Chennai&#10;Remote&#10;Dubai">{{ d.places|join('\n') }}</textarea>
+  <label class="inline-check"><input type="checkbox" name="relocate" value="1"{{ ' checked' if d.relocate }}> I'd move for the right job</label>
+
+  <label for="countries"><b>4. Countries where you can work without a visa</b> <span class="small muted">the one you live in first; jobs elsewhere are checked for visa sponsorship</span></label>
+  <input id="countries" name="countries" value="{{ d.countries|join(', ') }}" placeholder="India" required>
+
+  <fieldset class="choices">
+    <legend><b>5. How do you want to work?</b></legend>
+    {% for key, name in d.modes.items() %}
+    <label class="inline-check"><input type="radio" name="mode" value="{{ key }}"{{ ' checked' if d.mode == key }}> {{ name }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <details><summary><b>6. Pay, notice period and companies to skip</b> <span class="small muted">(optional)</span></summary>
+    <div class="pair pay">
+      <label>Currency <input name="currency" value="{{ d.currency_chosen }}" placeholder="{{ d.currency }}" maxlength="3" autocapitalize="characters"></label>
+      <label>At least a year <input name="pay_min" inputmode="decimal" value="{{ d.pay_min }}" placeholder="{{ 'lakhs, e.g. 6' if d.currency == 'INR' else 'e.g. 120000' }}"></label>
+      <label>Aiming for <input name="pay_target" inputmode="decimal" value="{{ d.pay_target }}" placeholder="{{ 'lakhs, e.g. 9' if d.currency == 'INR' else 'e.g. 150k' }}"></label>
+    </div>
+    <label>When can you start? <input name="notice" value="{{ d.notice }}" placeholder="Immediate, or 30 days"></label>
+    <label>Companies to skip <span class="small muted">one per line</span><textarea name="skip" rows="2">{{ d.skip|join('\n') }}</textarea></label>
+  </details>
+
+  <div class="actions wizard-nav">
+    <a class="btn ghost" href="/welcome?step=2">Back</a>
+    <button>Save and start my first search</button>
+    <a class="small" href="/welcome?step=4">Skip</a>
+  </div>
+  <p class="small muted">The first search runs while you finish the next steps (a few minutes).</p>
+</form>
+
+{% elif step == 4 %}
+<section class="panel wizard-step">
+  <h1>The AI (optional, free)</h1>
+  <p>The AI reads job posts, writes the short answers forms ask for, and helps with your CV and interview practice. Everything
+    else works without it. Pick one:</p>
+  <p class="small"><b class="{{ 'ok' if ai.available else 'muted' }}">{{ '✓ Ready: ' if ai.available else 'Now: ' }}</b>{{ ai.message }}</p>
+  {% if not hosted %}<p class="notice">💡 {{ advice.advice }}</p>{% endif %}
+
+  {% if hosted %}<p class="small">Online, the easiest is a free key (below). If your laptop runs {{ app_name }} and is connected
+    (Connections → Online), its local AI helps here too.</p>{% else %}
+  <div class="choice-card{{ ' recommended' if advice.memory_gb >= 8 }}">
+    <h2>A. Local AI on this computer <span class="tag">free · private</span></h2>
+    <p class="small">Nothing leaves this computer. Needs about 8 GB of memory and a 2 GB download, once.</p>
+    {% if local_ready %}<p class="ok small">✓ The local AI ({{ model }}) is ready.</p>
+    {% elif advice.ollama %}
+      <p class="small">Ollama is installed. Download the model ({{ model }}):</p>
+      <button type="button" id="pull" class="btn" data-state="{{ pull.state }}">Download the model</button>
+      <div id="pull-progress" class="small" aria-live="polite"></div>
+    {% else %}
+      <ol class="small">
+        <li>Install Ollama, the free program that runs the AI. Copy this into a terminal{{ ' (PowerShell)' if install_cmd.startswith('winget') }}:
+          <div class="copy-line"><code>{{ install_cmd }}</code><button type="button" class="ghost copy" data-copy="{{ install_cmd }}">Copy</button></div></li>
+        <li>Come back here and refresh: a <b>Download the model</b> button appears.</li>
+      </ol>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="choice-card{{ ' recommended' if hosted or advice.memory_gb < 8 }}">
+    <h2>B. A free online AI key <span class="tag">free · faster</span></h2>
+    <p class="small">Your CV text and the job post are sent to the provider for each request.</p>
+    <details{{ ' open' if hosted or advice.memory_gb < 8 }}><summary>Get a free key in 3 steps</summary>
+      <ul class="small">
+        <li><b>Groq</b> (recommended: doesn't train on what you send): open <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>,
+          sign in with Google, <b>Create API Key</b>, copy it (starts with <code>gsk_</code>).</li>
+        <li><b>OpenRouter</b> (free models): <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai/settings/keys</a> → <b>Create key</b> (starts with <code>sk-or-</code>).</li>
+        <li><b>Google Gemini</b>: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> → <b>Create API key</b>.
+          Its free plan may use your text to improve Google's AI.</li>
+      </ul>
+      <form method="post" action="/connections/ai" autocomplete="off">
+        <input type="hidden" name="next" value="/welcome?step=4"><input type="hidden" name="action" value="test">
+        <fieldset class="choices"><legend class="small">Which one is it?</legend>
+          {% for name, p in free_ai.items() %}<label class="inline-check"><input type="radio" name="provider" value="{{ name }}"{{ ' checked' if loop.first and cfg.provider not in free_ai or cfg.provider == name }}> {{ p.label }}</label>{% endfor %}
+        </fieldset>
+        <label>Paste the key <input type="password" name="free_key" required autocomplete="new-password" placeholder="gsk_…, sk-or-… or AIza…"></label>
+        <div class="actions"><button>Save and test it</button></div>
+      </form>
+    </details>
+  </div>
+
+  <div class="actions wizard-nav">
+    <a class="btn ghost" href="/welcome?step=3">Back</a>
+    <a class="btn secondary" href="/welcome?step=5">{{ 'Continue' if ai.available else 'Skip: no AI for now' }}</a>
+  </div>
+</section>
+
+{% elif step == 5 %}
+<section class="panel wizard-step">
+  <h1>Your phone and your email</h1>
+  <p>Two connections make {{ app_name }} work for you: <b>Telegram</b> brings the jobs and CVs to your phone to approve with a tap,
+    and <b>Gmail</b> brings in job alerts and sends the applications from your own address.</p>
+
+  <div class="choice-card recommended">
+    <h2>📱 Telegram <span class="tag">recommended</span></h2>
+    {% if hosted %}<p class="small">Connect it under <a href="/account#telegram">Account and privacy → Telegram</a>.</p>
+    {% elif tg_on and tg.chat_id %}<p class="ok small">✓ Linked to your chat (@{{ tg.bot }}). Send /review there any time.</p>
+    {% elif tg_on and tg_link %}
+      <p class="small">Bot @{{ tg.bot }} is connected. Last step: open this link on your phone and press <b>Start</b>, or scan the code with the phone's camera.</p>
+      <div class="qr-row"><div class="qr">{{ tg_qr|safe }}</div><a class="btn" href="{{ tg_link }}" target="_blank" rel="noopener">Open in Telegram</a></div>
+      <p class="small muted">Then refresh this page.</p>
+    {% else %}
+      <ol class="small">
+        <li>Install Telegram on your phone (free) and open <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>.</li>
+        <li>Send it <code>/newbot</code>, pick a name (e.g. "My Elakku") and a user name ending in <code>bot</code>.</li>
+        <li>BotFather replies with a token like <code>123456:ABC…</code>. Copy it and paste it here (kept in {{ storage }}).</li>
+      </ol>
+      <form method="post" action="/connections/telegram" class="actions" autocomplete="off">
+        <input type="hidden" name="next" value="/welcome?step=5"><input type="hidden" name="action" value="connect">
+        <input name="bot_token" type="password" required placeholder="bot token from BotFather" aria-label="Telegram bot token" autocomplete="new-password">
+        <button>Connect</button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div class="choice-card recommended">
+    <h2>✉️ Gmail <span class="tag">recommended</span></h2>
+    {% if gmail_on %}<p class="ok small">✓ Connected ({{ g.email }}).</p>
+    {% else %}
+      <p class="small">{{ app_name }} reads job alerts (LinkedIn, Indeed, Naukri) and replies from employers, and sends the applications you approve,
+        from your own address. It uses a Google <b>app password</b>, not your real password, and you can remove it any time.</p>
+      <ol class="small">
+        <li>Turn on <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">2-Step Verification</a> in your Google account (if it's off).</li>
+        <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>, type "Elakku", <b>Create</b>, and copy the 16 letters.</li>
+        <li>Paste your Gmail address and those letters here.</li>
+      </ol>
+      <form method="post" action="/connections/gmail" autocomplete="off">
+        <input type="hidden" name="next" value="/welcome?step=5">
+        <div class="pair"><label>Gmail address <input name="address" type="email" required placeholder="you@gmail.com"></label>
+          <label>App password <input name="app_password" type="password" required autocomplete="new-password" placeholder="16 letters"></label></div>
+        <div class="actions"><button>Connect Gmail</button></div>
+      </form>
+    {% endif %}
+  </div>
+
+  <details class="choice-card"><summary><b>More, optional</b>: Discord, always-on bot, browser button</summary>
+    <ul class="small">
+      <li><b>Discord</b> instead of (or as well as) Telegram: <a href="/connections#discord">Connections → Discord</a>.</li>
+      <li><b>Always on</b>: a free helper in your own Cloudflare account keeps your bot answering taps around the clock and adds a swipe deck inside Telegram: <a href="/connections#relay">Connections → Always on</a>.</li>
+      <li><b>Browser button</b>: save any job you see on the web, and fill application forms: <a href="/tools">Apply tools</a>.</li>
+    </ul></details>
+
+  <div class="actions wizard-nav">
+    <a class="btn ghost" href="/welcome?step=4">Back</a>
+    <a class="btn secondary" href="/welcome?step=6">Continue</a>
+  </div>
+</section>
+
+{% elif step == 6 %}
+<section class="panel wizard-step">
+  <h1>You're ready</h1>
+  <h2>How a day with {{ app_name }} works</h2>
+  <ol class="how-it-works">
+    <li><b>Morning</b><span>new jobs arrive{{ ' in Telegram' if tg_linked else '' }}, best first. Say ✅ or ❌ (or swipe).</span></li>
+    <li><b>Your CV</b><span>for each ✅ job, a CV made for it. Read it as pictures, tap the green button.</span></li>
+    <li><b>It applies</b><span>by email from your Gmail, or fills the company's form for you to submit; job sites give you a ready kit.</span></li>
+    <li><b>It follows up</b><span>replies and interview invitations are read from Gmail; a follow-up is drafted after a week.</span></li>
+  </ol>
+  <details class="small"><summary>Telegram commands</summary>
+    <p><code>/review</code> CVs waiting · <code>/swipe</code> new jobs · <code>/board</code> where everything stands · <code>/status</code> this week ·
+      <code>/profile</code> · <code>/practice</code> interview questions. Or just write: "apply to the best 3 Odoo jobs in Chennai".</p></details>
+
+  <h2>Use it on your phone</h2>
+  <ul class="small">
+    <li><b>Telegram</b>{% if tg_linked %} ✓{% endif %}: everything you approve, anywhere. {% if not tg_linked %}<a href="/welcome?step=5">Connect it</a>.{% endif %}</li>
+    {% if not hosted %}
+    <li><b>On the same Wi-Fi</b>: {% if lan %}open <a href="{{ lan[0] }}">{{ lan[0] }}</a> on the phone, or scan:
+      <div class="qr">{{ lan_qr|safe }}</div>{% else %}connect this computer to Wi-Fi to get a link.{% endif %}
+      {% if not has_password %}<span class="warn">First set a password under <a href="/connections#devices">Connections → Other devices</a>.</span>{% endif %}</li>
+    <li><b>From anywhere</b>: a private link through Cloudflare (free, no account), while this computer is on.
+      {% if share.on %}<br>On: <a href="{{ share.url }}">{{ share.url }}</a><div class="qr">{{ share_qr|safe }}</div>
+        <form method="post" action="/share" class="actions"><input type="hidden" name="next" value="/welcome?step=6"><button name="action" value="stop" class="ghost">Stop sharing</button></form>
+      {% elif share.starting %}<br>Making the link… refresh in a few seconds.
+      {% else %}{% if share.error %}<br><span class="warn">{{ share.error }}</span>{% endif %}
+        <form method="post" action="/share" class="actions"><input type="hidden" name="next" value="/welcome?step=6"><button name="action" value="start" class="secondary">Share a private link</button></form>
+      {% endif %}</li>
+    {% endif %}
+    <li><b>As an app</b>: open {{ app_name }}'s link on the phone in Chrome (Android) or Safari (iPhone) → menu → <b>Add to Home screen</b>.
+      It then opens like an app.</li>
+    <li><b>Always online, without this computer</b>: put your own copy online for free (Render): <a href="{{ project_url }}/blob/main/deploy/render/README.md" target="_blank" rel="noopener">the guide</a>.</li>
+  </ul>
+
+  <form method="post" action="/welcome/done" class="actions wizard-nav">
+    <a class="btn ghost" href="/welcome?step=5">Back</a>
+    <button>{{ 'See my first jobs' if jobs else 'Finish' }}</button>
+  </form>
+  <p class="small muted">Change anything later under My profile and Connections. This guide stays at <a href="/welcome?step=1">/welcome</a>.</p>
+</section>
+{% endif %}
+</div>
+<script src="/static/welcome.js?v={{ asset_v }}" defer></script>
+{% endblock %}

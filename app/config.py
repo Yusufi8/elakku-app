@@ -62,6 +62,7 @@ APP_NAME = os.environ.get("ELAKKU_APP_NAME", "Elakku")
 PUBLIC_URL = os.environ.get("ELAKKU_PUBLIC_URL", "").rstrip("/")
 LINK_URL = PUBLIC_URL or f"http://127.0.0.1:{PORT}"
 # The online Elakku this laptop connects to (Connections → Online Elakku); change it for your own server.
+PROJECT_URL = os.environ.get("ELAKKU_PROJECT_URL", "https://github.com/Yusufi8/elakku-app")  # the public source code
 ONLINE_URL = os.environ.get("ELAKKU_ONLINE_URL", "").rstrip("/")  # your online Elakku, when you run one
 
 for d in (DATA_DIR, BACKUP_DIR, LOG_DIR):

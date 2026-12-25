@@ -163,6 +163,9 @@ def allowed_host(netloc: str) -> bool:
         ipaddress.ip_address(name)
         return True
     except ValueError:
+        from . import share  # the private link, only while sharing is on (app/share.py)
+        if share.host() and name == _name(share.host()):
+            return True
         return bool(PUBLIC_URL) and name == _name(urlsplit(PUBLIC_URL).netloc)
 
 
@@ -179,6 +182,9 @@ def from_other_site(request) -> bool:
     own = {h.get("host", "").lower()} | {x.strip().lower() for x in h.get("x-forwarded-host", "").split(",") if x.strip()}
     if PUBLIC_URL:  # your own public address, e.g. a Netlify site that forwards to this computer (deploy/netlify/)
         own.add(urlsplit(PUBLIC_URL).netloc.lower())
+    from . import share
+    if share.host():  # the private link while sharing is on (app/share.py)
+        own.add(share.host().lower())
     origin = h.get("origin")
     if origin:  # Tailscale's HTTPS address passes the phone's own address on in X-Forwarded-Host
         return urlsplit(origin).netloc.lower() not in own
