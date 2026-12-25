@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score_badge, recruiter_check with context %}
+{% set trail = [("/approve", "Approve"), ("/jobs/" ~ job.id, job.title ~ " at " ~ job.company)] %}
+{% block title %}Approve · {{ job.company }} · {{ app_name }}{% endblock %}
+{% block head %}{% if (form.running or form.sending) and method == 'form' %}<meta http-equiv="refresh" content="{{ 5 if form.here else 20 }}">{% endif %}{% endblock %}
+{% block content %}
+{% if msg %}<div class="notice good" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>{{ job.title }} <span class="muted">· {{ job.company }}</span></h1>
+    <p>{% if applied %}Applied{% if job.applied_date %} on {{ job.applied_date.strftime('%d %b %Y') }}{% endif %}. Elakku will remind you to follow up.
+      {% else %}Check the CV and what Elakku will send. Approve, and Elakku applies.{% endif %}</p>
+  </div>
+  <div class="rd-meta">{{ score_badge(job.score) }}{% if s.recommendation %}<span class="chip">{{ s.recommendation|verdict }}</span>{% endif %}</div>
+</div>
+
+<div class="ap-grid">
+  <section class="panel">
+    <h2 style="margin-top:0">Your CV for this job</h2>
+    {# Job sites show recruiters the first page: there you upload (and so check) the 1-page CV. #}
+    {% set one = method == 'site' and files.cv_1page_pdf %}
+    {% set pdf = files.cv_1page_pdf if one else (files.cv_2page_pdf or files.cv_1page_pdf) %}
+    {% if v.doc_json %}<iframe class="ap-cv" src="/cv/{{ v.id }}/preview?pages={{ 1 if one else 2 }}" title="Your CV"></iframe>{% endif %}
+    {% if pdf %}
+    <p class="small">{% if one %}<span class="chip">1 page, for {{ site }}</span> {% endif %}<a href="/files/{{ pdf }}" target="_blank" rel="noopener">Open the CV</a>
+      · <a href="/cv/{{ v.id }}/edit">Change it</a> · <a href="/cv/{{ v.id }}">Line-by-line check</a></p>{% endif %}
+    {% if match %}
+    <div class="cv-match">
+      <div class="cv-match-head"><b>Matches {{ match.score }}%</b> <span class="small muted">of the skills this job asks for
+        ({{ match.found|length }} of {{ match.total }})</span></div>
+      <div class="meter" role="img" aria-label="{{ match.score }}%"><span style="width: {{ match.score }}%"></span></div>
+      {% if match.add %}
+      <form method="post" action="/cv/{{ v.id }}/add-skills" class="small cv-add">
+        {% for s in match.add %}<input type="hidden" name="skill" value="{{ s }}">{% endfor %}
+        <span>➕ You have these, but the CV doesn't show them: <b>{{ match.add_names|join(', ') }}</b></span>
+        <button class="secondary small-btn">Add them to the CV</button>
+      </form>{% endif %}
+      {% if match.lack %}<p class="small muted">Not in your profile, so never added: {{ match.lack_names|join(', ') }}.</p>{% endif %}
+    </div>
+    {% endif %}
+    {{ recruiter_check(rc) }}
+    {% if check and check.problems %}<p class="small warn">{{ check.problems }} line{{ 's' if check.problems != 1 }} on this CV
+      {{ 'aren\'t' if check.problems != 1 else 'isn\'t' }} backed by your profile. <a href="/cv/{{ v.id }}">Fix {{ 'them' if check.problems != 1 else 'it' }}</a> before approving.</p>
+    {% elif v.status == 'Approved' %}<p class="small ok">✓ Approved.</p>
+    {% else %}<p class="small ok">✓ Every line comes from your profile.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-top:0">How it gets sent</h2>
+    <div class="ap-tabs small">
+      <a href="?how=form" class="{{ 'on' if method == 'form' }}">Their application form</a>
+      <a href="?how=email" class="{{ 'on' if method == 'email' }}">Email</a>
+      <a href="?how=site" class="{{ 'on' if method == 'site' }}">I apply on the job site</a>
+    </div>
+
+    <form method="post" action="/jobs/{{ job.id }}/approve" id="approve"
+          onsubmit="const b=this.querySelector('.ap-go'); b.disabled=true; b.textContent='Applying… (up to a minute)';">
+      <input type="hidden" name="how" value="{{ method }}">
+
+    {% if method == 'form' %}
+      {% set p = form.preview %}
+      {% if form.submitted %}
+        <p>Elakku submitted this form on {{ form.submitted.at[:10] }}{{ ' and the page confirmed it' if form.submitted.status == 'submitted' }}.
+          See the proof on the <a href="/jobs/{{ job.id }}#track">Track tab</a>.</p>
+      {% elif not form.available %}
+        <p class="small">Filling forms by itself runs in {{ app_name }} on your laptop (it needs a browser, which the online
+          version doesn't have). Here: approve the CV, then use the browser extension's apply queue, or send it by
+          <a href="?how=email">email</a>.</p>
+      {% elif form.sending %}
+        <p><b>Your laptop is submitting it…</b> <span class="small muted">this page refreshes by itself; the proof also comes to Telegram.</span></p>
+      {% elif form.running and form.here %}
+        <p><b>Elakku is filling the form…</b> <span class="small muted">about 15 seconds; this page refreshes by itself.</span></p>
+      {% elif form.running %}
+        {% if form.cloud and not form.laptop_on %}<p><b>Filling the form online…</b> <span class="small muted">about a minute;
+          this page refreshes by itself, and the picture also comes to Telegram.</span></p>
+        {% else %}<p><b>Waiting for your laptop to fill the form…</b> <span class="small muted">it checks every minute while it's on;
+          this page refreshes by itself, and the picture also comes to Telegram.</span></p>{% endif %}
+        {% if not form.laptop_on and not form.cloud %}<p class="small warn">Your laptop hasn't checked in during the last 5 minutes. It fills
+          this as soon as it's on (Elakku on the laptop → Connections → Online Elakku). Or send it by <a href="?how=email">email</a>.</p>{% endif %}
+      {% elif p %}
+        <p class="small">Elakku opened <a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url.split('/')[2] }}</a> and
+          filled it. Nothing is sent until you approve.</p>
+        {% if p.blockers %}<div class="notice">{{ p.blockers|join('; ') }}.</div>{% endif %}
+        {% if p.shot %}<img class="ap-shot" src="/files/{{ p.shot }}" alt="The form, filled by Elakku">{% endif %}
+        {% if p.filled %}<table class="small ap-table">{% for f in p.filled %}<tr><td class="muted">{{ f.q }}</td><td>{{ f.a }}</td></tr>{% endfor %}</table>{% endif %}
+        {% if p.ask %}
+          <h3>Only you can answer {{ 'these' if p.ask|length > 1 else 'this' }}</h3>
+          {% for a in p.ask %}
+            <input type="hidden" name="q_{{ loop.index }}" value="{{ a.q }}">
+            <label>{{ a.q }}</label>
+            {% if a.options %}<select name="a_{{ loop.index }}" required><option value="">Choose…</option>{% for o in a.options %}<option>{{ o }}</option>{% endfor %}</select>
+            {% else %}<textarea name="a_{{ loop.index }}" rows="4" required></textarea>{% endif %}
+          {% endfor %}
+          <p class="small muted">Kept in your saved answers, so the next form with the same question is filled for you.</p>
+        {% endif %}
+        {% if not p.blockers %}
+          {% if not applied %}<div class="actions ap-sticky"><button class="ap-go"
+            onclick="return confirm('Elakku will submit this application to {{ job.company|e }} now. Go ahead?')">Approve and submit</button>
+            <button class="secondary" formaction="/jobs/{{ job.id }}/preview" formnovalidate>Fill it again</button></div>{% endif %}
+        {% else %}
+          <p class="small">Send this one by <a href="?how=email">email</a> instead, or <a href="{{ p.url }}" target="_blank" rel="noopener">open the form</a> yourself.
+          <button class="secondary" formaction="/jobs/{{ job.id }}/preview" formnovalidate>Try again</button></p>
+        {% endif %}
+      {% endif %}
+
+    {% elif method == 'email' %}
+      {% if email.sent %}
+        <p>Sent to {{ email.sent.to }} on {{ email.sent.at[:10] }}{{ ' (check your Gmail Sent folder: it may not have gone out)' if email.sent.status in ('sending', 'uncertain') }}.</p>
+      {% elif not email.can_send %}
+        <p class="small">Set up sending from your Gmail first, under <a href="/connections#mail">Connections</a>. It takes two minutes.</p>
+      {% else %}
+        <label>To</label><input name="to" type="email" value="{{ email.to }}" placeholder="the employer's email address" required>
+        <label>Subject</label><input value="{{ email.subject }}" readonly>
+        <label>Email</label><textarea name="body" rows="8">{{ email.body }}</textarea>
+        <p class="small muted">Sent from your Gmail with the CV on the left attached.</p>
+        {% if not applied %}<div class="actions ap-sticky"><button class="ap-go"
+          onclick="return confirm('Send this to ' + this.form.to.value + ' from your Gmail now?')">Approve and send</button></div>{% endif %}
+      {% endif %}
+
+    {% else %}
+      <p class="small">{{ site }} doesn't let apps apply for you, so here's everything ready for you to apply there yourself.</p>
+      {% if v.status != 'Approved' %}
+        <div class="actions ap-sticky"><button class="ap-go">Approve the CV</button></div>
+      {% else %}
+        <ol class="kit">
+          <li><b>Download your CV for this job</b>
+            <div class="actions">
+              {% if files.cv_1page_pdf %}<a class="btn" href="/files/{{ files.cv_1page_pdf }}" download>1-page CV (PDF)</a>{% endif %}
+              {% if files.cv_2page_pdf %}<a class="btn secondary" href="/files/{{ files.cv_2page_pdf }}" download>2-page</a>{% endif %}
+            </div>
+            <span class="small muted">Job sites show recruiters the first page: the 1-page one is best there.</span></li>
+          <li><b>Open the job and apply</b>
+            {% if link %}<div class="actions"><a class="btn" href="{{ link }}" target="_blank" rel="noopener">Open on {{ site }} ↗</a></div>{% endif %}
+            {% if quick %}<details class="small"><summary>Answers to their usual questions, ready to copy</summary>
+              <dl class="kv">{% for k, val in quick %}<dt>{{ k }}</dt><dd>{{ val }} <button type="button" class="copy" data-copy="{{ val }}">Copy</button></dd>{% endfor %}</dl>
+            </details>{% endif %}</li>
+          <li><b>Tell Elakku you applied</b> <span class="small muted">(below): it starts the follow-up reminder.</span></li>
+        </ol>
+      {% endif %}
+      {% if job.description %}<details class="small kit-jd"><summary>The job description</summary><div class="jd">{{ job.description }}</div></details>{% endif %}
+    {% endif %}
+    </form>
+
+    {% if method == 'site' and v.status == 'Approved' and not applied %}
+    <form method="post" action="/jobs/{{ job.id }}/applied" class="actions">
+      <input type="hidden" name="channel" value="{{ site_key }}">
+      <input type="hidden" name="back" value="/jobs/{{ job.id }}/approve">
+      <input type="hidden" name="cv_version" value="v{{ v.version }}">
+      <button class="secondary">I applied</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

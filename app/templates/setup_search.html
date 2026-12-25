@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Your job search · {{ app_name }}{% endblock %}
+{% block content %}
+{% if error %}<div class="notice warn" role="alert">{{ error }}</div>{% endif %}
+<div class="page-head"><div>
+  <h1>A few questions</h1>
+  <p>{{ app_name }} looks for these jobs every day and scores each one against your answers and your profile. Change
+    them any time under My profile.</p>
+</div></div>
+<form method="post" action="/setup/search" class="panel setup-search">
+  <label for="roles"><b>1. Job titles you want</b> <span class="small muted">one per line; from your profile, change them freely</span></label>
+  <textarea id="roles" name="roles" rows="4" required>{{ d.roles|join('\n') }}</textarea>
+
+  <label for="places"><b>2. Where</b> <span class="small muted">cities, countries or "Remote", one per line, best first</span></label>
+  <textarea id="places" name="places" rows="3" placeholder="Chennai&#10;Remote (India)&#10;Dubai">{{ d.places|join('\n') }}</textarea>
+  {% if d.home %}<p class="small muted">You live in {{ d.home }}, from your profile.</p>{% endif %}
+  <label class="inline-check"><input type="checkbox" name="relocate" value="1"{{ ' checked' if d.relocate }}> I'd move for the right job (with a visa where needed)</label>
+
+  <label for="countries"><b>3. Where can you work without a visa?</b> <span class="small muted">countries, the one you live in
+    first; jobs elsewhere are checked for visa sponsorship</span></label>
+  <input id="countries" name="countries" value="{{ d.countries|join(', ') }}" placeholder="India" required>
+
+  <fieldset class="choices">
+    <legend><b>4. How do you want to work?</b></legend>
+    {% for key, name in d.modes.items() %}
+    <label class="inline-check"><input type="radio" name="mode" value="{{ key }}"{{ ' checked' if d.mode == key }}> {{ name }}</label>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset class="choices">
+    <legend><b>5. Pay a year</b> <span class="small muted">private, used only to score jobs that state a salary; other
+      currencies are converted roughly</span></legend>
+    <div class="pair pay">
+      <label>Currency <input name="currency" value="{{ d.currency_chosen }}" placeholder="{{ d.currency }}" list="currencies"
+        maxlength="3" autocapitalize="characters" spellcheck="false"></label>
+      <label>At least <input name="pay_min" inputmode="decimal" value="{{ d.pay_min }}"
+        placeholder="{{ 'lakhs, e.g. 6' if d.currency == 'INR' else 'e.g. 120000' }}"></label>
+      <label>Aiming for <input name="pay_target" inputmode="decimal" value="{{ d.pay_target }}"
+        placeholder="{{ 'lakhs, e.g. 9' if d.currency == 'INR' else 'e.g. 150k' }}"></label>
+    </div>
+    <datalist id="currencies">{% for c in d.currencies %}<option value="{{ c }}">{% endfor %}</datalist>
+    <p class="small muted">Blank currency: the one of the country you live in (question 3). In rupees, write lakhs (6.5);
+      otherwise the whole amount (120000) or with k (120k).</p>
+  </fieldset>
+
+  <label for="notice"><b>6. When can you start?</b> <span class="small muted">your notice period, for application forms</span></label>
+  <input id="notice" name="notice" value="{{ d.notice }}" placeholder="Immediate, or 30 days">
+
+  <label for="skip"><b>7. Companies to skip</b> <span class="small muted">optional; one per line, e.g. your current employer</span></label>
+  <textarea id="skip" name="skip" rows="2">{{ d.skip|join('\n') }}</textarea>
+
+  <div class="actions"><button>Save and find my first jobs</button>
+    <a class="btn ghost" href="/profile">Fill in more first</a></div>
+</form>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Job search · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Job search</h1>
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+
+<div class="grid2">
+<div class="panel">
+  <h2 style="margin-top:0">Search now</h2>
+  <p class="small muted">Reads {{ sources_on }} and your company watchlist, keeps {{ 'Odoo/ERP roles' if odoo else 'jobs matching the titles you want (set in your profile)' }}
+    you're eligible for (up to {{ max_years }} years asked, posted in the last 30 days, newest first), removes duplicates, scores them,
+    checks the links and adds the best 20. Takes a few minutes.</p>
+  <form method="post" action="/discovery/run"><button {{ 'disabled' if running }}>{{ 'Search running…' if running else 'Search now' }}</button></form>
+  {% if hosted %}<p class="small muted">A search runs for you automatically every morning.</p>{% else %}
+  <p class="small muted">Daily automatic search (from 08:00, or as soon as the laptop is on after that): <b>{{ schedule }}</b>.
+    {% if schedule != 'installed' %}Turn it on here, unless you now use {{ app_name }} on another computer (then it runs there).{% else %}
+    You get a desktop notification when it finds new jobs.{% endif %}</p>
+  <form method="post" action="/discovery/schedule" class="inline"><input type="hidden" name="back" value="/discovery">
+    {% if schedule == 'installed' %}<input type="hidden" name="action" value="remove"><button class="secondary">Turn the daily search off</button>
+    {% else %}<input type="hidden" name="action" value="install"><button class="secondary">Turn the daily search on</button>{% endif %}</form>{% endif %}
+</div>
+<div class="panel">
+  <h2 style="margin-top:0">Paste a job-alert email</h2>
+  <p class="small muted">LinkedIn, Naukri and Indeed don't allow automated reading. Open an alert email from them,
+    select all, copy, and paste it here. {{ app_name }} adds the jobs it finds; open each one and paste its description to score it properly.</p>
+  <form method="post" action="/discovery/alert">
+    <textarea name="text" required placeholder="Paste the whole alert email here"></textarea>
+    <div class="actions"><button>Add jobs from this email</button></div>
+  </form>
+</div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Company watchlist</h2>
+  <p class="small muted">Companies you'd like to work for. Paste the link to each one's careers page, one per line. {{ app_name }} reads
+    their open jobs straight from the company's own job system (Greenhouse, Lever, Ashby, Workable, Recruitee or
+    Personio: public feeds made for this) on every search. Find the link by clicking any job on the company's careers page.</p>
+  <form method="post" action="/discovery/watchlist">
+    <textarea name="companies" rows="5" placeholder="https://jobs.lever.co/company&#10;https://boards.greenhouse.io/company&#10;https://company.recruitee.com&#10;https://company.jobs.personio.de">{{ watchlist|map(attribute='url')|join('\n') }}</textarea>
+    <div class="actions"><button>Save watchlist</button></div>
+  </form>
+  {% if watchlist %}<ul class="small">{% for w in watchlist %}<li>{% if w.system %}<span class="ok">✓ {{ w.system }}</span> · {{ w.slug }}{% else %}<span class="warn">Not a supported job system</span>{% endif %} <span class="muted">{{ w.url }}</span></li>{% endfor %}</ul>{% endif %}
+</div>
+
+<div class="panel" id="jooble">
+  <h2 style="margin-top:0">Jooble: jobs from across India's job sites {% if jooble_key %}<span class="chip ok">On</span>{% endif %}</h2>
+  {% if jooble_key %}
+  <p class="small muted">Jooble is part of every search. Its jobs come from many job sites, so Elakku marks them for you to
+    confirm on the employer's own site before you apply.</p>
+  <form method="post" action="/discovery/jooble" class="inline"><button class="secondary" name="action" value="remove">Remove the key</button></form>
+  {% else %}
+  <p class="small">Free, about 2 minutes, once:</p>
+  <ol class="small">
+    <li>Open <a href="https://jooble.org/api/about" target="_blank" rel="noopener">jooble.org/api/about ↗</a> and fill in the short form (your email and a website: you can put your LinkedIn).</li>
+    <li>Jooble emails you a key (letters, digits and dashes). Paste it here.</li>
+  </ol>
+  <form method="post" action="/discovery/jooble">
+    <input name="key" autocomplete="off" required placeholder="Your Jooble API key" aria-label="Jooble API key">
+    <div class="actions"><button>Save the key</button></div>
+  </form>
+  {% endif %}
+</div>
+
+<h2>Recent searches</h2>
+<div class="table-wrap"><table class="runs">
+  <tr><th>Started</th><th>How</th><th>Status</th><th>New jobs</th><th>Per source</th></tr>
+  {% for r in runs %}{% set st = r.stats_json|fromjson %}
+  <tr>
+    <td class="small">{{ r.started_at.strftime('%a %d %b %H:%M') }}</td>
+    <td class="small">{{ r.trigger }}</td>
+    <td class="{{ 'ok' if r.status == 'done' else ('bad' if r.status == 'failed' else 'warn') }}">{{ r.status }}</td>
+    <td><b>{{ r.added }}</b></td>
+    <td class="small">
+      {% for src, s in st.items() %}
+        <div><b>{{ src }}</b>:
+          {% if s.error %}<span class="bad">failed ({{ s.error }})</span>
+          {% else %}{{ s.fetched }} read · {{ s.relevant }} relevant · {{ s.added }} added{% if s.duplicates %} · {{ s.duplicates }} duplicates{% endif %}{% if s.too_old %} · {{ s.too_old }} too old{% endif %}{% if s.too_senior %} · {{ s.too_senior }} too senior{% endif %}{% if s.below_cut %} · {{ s.below_cut }} below the top 20{% endif %}{% endif %}
+        </div>
+      {% endfor %}
+      {% if r.log %}<details><summary class="muted">log</summary><pre class="jd">{{ r.log }}</pre></details>{% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">No searches yet.</td></tr>
+  {% endfor %}
+</table></div>
+
+<h2>Search settings</h2>
+<form method="post" action="/discovery/config">
+  <p class="small muted">Which sources run, their search terms, and the title filters (regular expressions, lower case).
+    <code>max_years_asked</code> drops jobs asking for more years; <code>prefer_days</code> ranks newer jobs higher.</p>
+  <textarea class="code" name="text" spellcheck="false" style="min-height:420px">{{ config }}</textarea>
+  <div class="actions"><button>Save settings</button></div>
+</form>
+{% endblock %}

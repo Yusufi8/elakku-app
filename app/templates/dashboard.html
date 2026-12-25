@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block content %}
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>{% if new_profile %}Welcome to {{ app_name }}{% else %}Good {{ 'morning' if now_hour < 12 else ('afternoon' if now_hour < 17 else 'evening') }}, {{ profile.name.split()[0] }}{% endif %}</h1>
+    <p>{% if running %}A job search is running now.{% elif last_run %}Last search {{ last_run.started_at.strftime('%a %d %b, %H:%M') }}: {{ last_run.added }} new job{{ "s" if last_run.added != 1 }}.{% else %}No job search yet.{% endif %}
+      {% if gmail_on and gmail.last_sync %} · Gmail read {{ gmail.last_sync[11:16] if gmail.last_sync[:10] == today_iso else gmail.last_sync[:10]|day }}
+      {%- if gmail.last_sync[:10] != today_iso %} <span class="warn">(not today)</span>{% endif %}{% endif %}</p>
+  </div>
+  <div class="actions" style="margin:0">
+    {% if gmail_imap %}<form method="post" action="/connections/gmail/sync"><input type="hidden" name="back" value="/"><button class="secondary">Check email</button></form>{% endif %}
+    {% if not helper %}<form method="post" action="/discovery/run"><button class="secondary" {{ 'disabled' if running }}>{{ 'Searching…' if running else 'Find jobs now' }}</button></form>{% endif %}
+  </div>
+</div>
+
+
+{% if search_health %}{% set h = search_health %}
+<div class="small muted search-off-line">⏸ {% if h.schedule not in ('installed', 'online') %}The daily search doesn't run on this computer
+  {%- else %}No job search for more than a day{% endif %}{% if h.since %} (last: {{ h.since.strftime('%a %d %b') }}{% if h.failed %}, failed{% endif %}){% endif %}.
+  {% if h.schedule == 'online' %}It runs online at 08:00.{% elif h.schedule != 'installed' %}Fine when the online {{ app_name }} does it.
+  <form method="post" action="/discovery/schedule" class="inline"><input type="hidden" name="action" value="install"><input type="hidden" name="back" value="/">
+    <button class="linkish">Run it here daily</button></form>{% endif %}</div>
+{% endif %}
+
+{% set done = setup|selectattr('done')|list|length %}
+{% if done < setup|length %}
+{# Nearly done: folded to one line, so it doesn't push today's work down. #}
+<details class="panel setup-panel" {{ 'open' if done < setup|length - 1 }}>
+  <summary><b>Get set up</b> <span class="muted small">{{ done }} of {{ setup|length }} done{% if done == setup|length - 1 %}: one step left{% endif %}</span></summary>
+  <div class="progress"><i style="width: {{ (100 * done / setup|length)|round }}%"></i></div>
+  <ul class="checklist">{% for s in setup %}<li class="{{ 'done' if s.done }}"><span class="tick">{{ '✓' if s.done }}</span><a href="{{ s.href }}">{{ s.label }}</a></li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+{% set ready_n = active_jobs|selectattr('status', 'equalto', 'Approved')|list|length %}
+{% set steps = [] %}
+<div class="panel next-steps">
+  <h2>What to do now</h2>
+  <ol class="todo">
+    {% if new_profile %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/setup">
+      <span class="todo-icon" aria-hidden="true">①</span>
+      <span><b>Start with your CV</b><span class="small muted">Upload it: {{ app_name }} fills in your profile from it, then asks which jobs you want and where. About 5 minutes.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+    {% set waiting_n = waiting_n - ready_n %}
+    {% for j in interviews.soon %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/jobs/{{ j.id }}/prep">
+      <span class="todo-icon" aria-hidden="true">🎤</span>
+      <span><b>Prepare: interview at {{ j.company }}</b><span class="small muted">{{ j.interview_dates }} · practise in Telegram: say <b>practice</b>.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endfor %}
+    {% for j in interviews.no_time %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/jobs/{{ j.id }}#track">
+      <span class="todo-icon" aria-hidden="true">🗓</span>
+      <span><b>When is the interview at {{ j.company }}?</b><span class="small muted">Add the time: you get a reminder the day before, and a debrief after.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endfor %}
+    {% if email_pending %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="#email">
+      <span class="todo-icon" aria-hidden="true">✉</span>
+      <span><b>Confirm {{ email_pending|length }} update{{ 's' if email_pending|length != 1 }} from your email</b><span class="small muted">Replies Elakku matched to your jobs: one tap each.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+    {% if waiting_n or ready_n %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/approve">
+      <span class="todo-icon" aria-hidden="true">{{ icon('send', 22) }}</span>
+      <span><b>{% if waiting_n %}Approve {{ waiting_n }} CV{{ 's' if waiting_n != 1 }}{% if ready_n %} and send {{ ready_n }}{% endif %}{% else %}Send {{ ready_n }} approved application{{ 's' if ready_n != 1 }}{% endif %}</b>
+        <span class="small muted">Each shows the CV and exactly what {{ app_name }} will send. You approve; it fills the form or writes the email.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+    {% if apply_list %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/swipe">
+      <span class="todo-icon" aria-hidden="true">{{ icon('swipe', 22) }}</span>
+      <span><b>Decide on today's {{ apply_list|length }} best jobs</b><span class="small muted">Yes makes the CV for you to approve; No teaches {{ app_name }} what you don't want.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+    {% if queue.follow_up %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="#follow-up">
+      <span class="todo-icon" aria-hidden="true">↩</span>
+      <span><b>Follow up on {{ queue.follow_up|length }} application{{ 's' if queue.follow_up|length != 1 }}</b><span class="small muted">A week has passed with no reply.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+    {% if missing_n %}{% set _ = steps.append(1) %}<li><a class="todo-row" href="/swipe#missing">
+      <span class="todo-icon" aria-hidden="true">＋</span>
+      <span><b>Bring in the details of {{ missing_n }} job{{ 's' if missing_n != 1 }}</b><span class="small muted">From your alert emails: open each and press Save in the browser extension.</span></span>
+      <span class="todo-go" aria-hidden="true">→</span></a></li>{% endif %}
+  </ol>
+  {% if not steps %}<p class="muted">{% if running %}Nothing waiting yet: new jobs appear here when the search finishes.{% else %}Nothing waiting. New jobs come with the next search, or <a href="/jobs">browse every job</a>.{% endif %}</p>{% endif %}
+</div>
+
+<div class="panel week">
+  <div class="week-head">
+    <div><b>This week: {{ week.sent }} of {{ week.goal }} applications</b>
+      <div class="small muted">{% if week.sent >= week.goal %}Goal reached. Spend the rest of the week on follow-ups and interview prep.
+        {% elif week.days_left %}{{ week.goal - week.sent }} to go, {{ week.days_left }} day{{ 's' if week.days_left != 1 }} left. Pick jobs above your bar of {{ prefs.apply_bar }}.
+        {% else %}Last day of the week.{% endif %}{% if week.saved %} You saved {{ week.saved }} job{{ 's' if week.saved != 1 }} this week.{% endif %}</div></div>
+    <a class="small" href="/connections#sending">Change</a>
+  </div>
+  <div class="progress"><i style="width: {{ week.pct }}%"></i></div>
+</div>
+
+
+
+{% if email_pending %}
+<div class="panel" id="email">
+  <h3>From your email <span class="muted small">{{ email_pending|length }} update(s) to confirm</span></h3>
+  {% for e in email_pending %}
+  <div class="email-item">
+    <div>
+      <div><b>{{ {'Applied': 'Application sent', 'Rejected': 'Not selected', 'Interview Scheduled': 'Interview'}[e.suggested_status] }}</b>
+        {% if e.job %}· <a href="/jobs/{{ e.job.id }}">{{ e.job.title }} at {{ e.job.company }}</a>{% else %}<span class="warn small">· couldn't tell which job</span>{% endif %}</div>
+      <div class="small muted">{{ e.subject }} · {{ e.received_at.strftime('%d %b') if e.received_at else '' }}{% if e.platform %} · {{ e.platform }}{% endif %}</div>
+      {% if not e.job %}
+      <form method="post" action="/email/{{ e.id }}/link" class="actions small" style="margin:4px 0 0">
+        <select name="job_id" style="width:auto;max-width:320px"><option value="0">Link it to a job…</option>
+          {% for j in active_jobs %}<option value="{{ j.id }}">{{ j.title }} · {{ j.company }}</option>{% endfor %}</select>
+        <button class="secondary copy">Link</button>
+      </form>{% endif %}
+    </div>
+    <div class="actions" style="margin:0">
+      {% if e.job %}<form method="post" action="/email/{{ e.id }}/accept"><button class="copy">Mark {{ e.suggested_status|label }}</button></form>{% endif %}
+      <form method="post" action="/email/{{ e.id }}/dismiss"><button class="ghost small">Dismiss</button></form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if queue.follow_up or ref_due or queue.no_reply %}
+<div class="card-grid queue" id="follow-up">
+  <div class="card">
+    <h3>Follow up <span class="chip">{{ queue.follow_up|length }}</span></h3>
+    {% for j in queue.follow_up %}
+    <div class="item"><span><a href="/jobs/{{ j.id }}">{{ j.title }}</a> <span class="muted small">{{ j.company }}</span></span>
+      <form method="post" action="/jobs/{{ j.id }}/followup"><input type="hidden" name="back" value="/"><button class="copy">Done</button></form></div>
+    {% else %}<div class="small muted">Nothing due today.</div>{% endfor %}
+  </div>
+  {% if ref_due %}
+  <div class="card">
+    <h3>Referral follow-ups <span class="chip">{{ ref_due|length }}</span></h3>
+    {% for c in ref_due %}
+    <div class="item"><span><a href="/jobs/{{ c.job_id }}#referral">{{ c.name }}</a> <span class="muted small">{{ c.job.company }} · asked {{ c.asked_on|posted }}</span></span>
+      <a class="small" href="/jobs/{{ c.job_id }}#referral">Update</a></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if queue.no_reply %}
+  <div class="card">
+    <h3>No reply for a month <span class="chip">{{ queue.no_reply|length }}</span></h3>
+    {% for j in queue.no_reply %}
+    <div class="item"><span><a href="/jobs/{{ j.id }}#track">{{ j.title }}</a> <span class="muted small">{{ j.company }} · {{ no_reply_days(j) }} days</span></span>
+      <form method="post" action="/jobs/{{ j.id }}/no-reply"><input type="hidden" name="back" value="/"><button class="copy">Close it</button></form></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<p class="small muted"><a href="/insights">How your search is going →</a></p>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "page.html" %}
+{% block title %}Pay · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>{{ plan.label }}</h1>
+  <p><b>{{ rupees(plan.amount) }}</b>, once. It doesn't renew by itself. Full refund within {{ refund_days }} days.</p>
+  <p class="small muted">Razorpay's secure window opens to take the payment. {{ app_name }} never sees your card or bank details.</p>
+  <div class="actions"><button id="pay">Pay {{ rupees(plan.amount) }}</button><a class="btn ghost" href="/account#plan">Cancel</a></div>
+  <form id="done" method="post" action="/billing/verify">
+    <input type="hidden" name="razorpay_order_id"><input type="hidden" name="razorpay_payment_id"><input type="hidden" name="razorpay_signature">
+  </form>
+</div>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+  const rzp = new Razorpay({
+    key: {{ key_id|tojson }}, order_id: {{ order.id|tojson }}, amount: {{ order.amount|tojson }}, currency: "INR",
+    name: {{ app_name|tojson }}, description: {{ plan.label|tojson }},
+    prefill: {name: {{ user.name|tojson }}, email: {{ user.email|tojson }}},
+    theme: {color: "#2f5bd3"},
+    handler: (r) => {
+      const f = document.getElementById("done");
+      for (const k of ["razorpay_order_id", "razorpay_payment_id", "razorpay_signature"]) f.elements[k].value = r[k];
+      f.submit();
+    },
+  });
+  document.getElementById("pay").onclick = () => rzp.open();
+  rzp.open();
+</script>
+{% endblock %}

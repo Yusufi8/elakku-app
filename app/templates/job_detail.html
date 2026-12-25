@@ -1,0 +1,479 @@
+{% extends "base.html" %}
+{% set trail = [("/jobs", "Jobs")] %}
+{% from "_macros.html" import score_badge, link_state, quick_decide %}
+{% block title %}{{ job.title }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% if duplicate %}<div class="notice">This job was already in {{ app_name }}, so it wasn't added again. Here is the existing entry.</div>{% endif %}
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+<div class="job-head">
+  <div class="jh-main">
+    <h1>{{ job.title }}</h1>{% if job.title_en %}<p class="muted" style="margin-top:-6px">In English: {{ job.title_en }}</p>{% endif %}
+    <div class="meta">{{ job.company }}{% if job|place %} · {{ job|place }}{% endif %}</div>
+    <div class="facts">
+      {% if job|salary %}<span class="fact money">{{ job|salary }}</span>{% endif %}
+      {% if job.posted_date %}<span class="fact">posted {{ job.posted_date|posted }}</span>{% endif %}
+      <span class="chip {{ job.status|tone }}">{{ job.status|label }}</span>
+      <span class="small">{{ link_state(job.verify_state) }}</span>
+      {% for f in flags %}<a class="chip {{ f.level }}" href="#fit" data-tab-link title="{{ f.text }}">⚠ {{ f.kind|flag_label }}</a>{% endfor %}
+    </div>
+  </div>
+  <div class="jh-score">{{ score_badge(job.score) }}<span>{{ job.recommendation|verdict }}</span></div>
+</div>
+
+<div class="next-step">
+  <div><span class="small muted">Next step</span><b>{{ step.text }}</b><span class="small muted">{{ step.why }}</span></div>
+  <div class="actions" style="margin:0">
+    {% if step.blocked %}
+    <form method="post" action="/jobs/{{ job.id }}/status" class="inline"><input type="hidden" name="status" value="Not Interested">
+      <input type="hidden" name="reason" value="{{ step.text|replace('Probably skip: ', '') }}"><input type="hidden" name="back" value="/jobs/{{ job.id }}">
+      <button>Skip this job</button></form>
+    {% if step.approve %}<a class="btn ghost" href="{{ step.approve }}">Approve anyway</a>{% endif %}
+    {% elif step.href %}<a class="btn" href="{{ step.href }}">{{ step.do }}</a>
+    {% elif step.tab == 'cv' and not v %}<form method="post" action="/jobs/{{ job.id }}/package" onsubmit="this.querySelector('button').textContent='Creating…'"><button>{{ step.do }}</button></form>
+    {% elif step.do %}<a class="btn {{ 'secondary' if step.tab == 'track' }}" href="#{{ step.tab }}" data-tab-link>{{ step.do }}</a>{% endif %}
+    {% if job.status in ('Discovered', 'Verified') and not step.blocked %}{{ quick_decide(job, '/jobs/' ~ job.id, reasons) }}{% endif %}
+  </div>
+</div>
+
+<nav class="tabs" role="tablist" data-default="{{ first_tab }}">
+  <a href="#fit" role="tab">Fit</a>
+  <a href="#cv" role="tab">CV{% if v and not approved %} <i class="dot" title="waiting for your check"></i>{% endif %}</a>
+  <a href="#apply" role="tab">Apply</a>
+  <a href="#prep" role="tab">Prep</a>
+  <a href="#track" role="tab">Track{% if job.follow_up_date and job.follow_up_date <= today %} <i class="dot" title="follow-up due"></i>{% endif %}</a>
+</nav>
+
+<section class="tab-panel" id="fit" role="tabpanel">
+  {% for f in flags %}<div class="flag {{ f.level }}"><b>{{ f.kind|flag_label }}</b>{{ f.text }}</div>{% endfor %}
+  {% if job.score is not none and job.score < prefs.apply_bar and job.status in ('Discovered', 'Verified') %}
+  <div class="flag"><b>Below your apply bar</b>Scores {{ job.score }}; you apply to jobs scoring {{ prefs.apply_bar }} or more. <a href="/jobs?status=new&min_score={{ prefs.apply_bar }}&safe=1">See jobs worth applying to</a></div>
+  {% endif %}
+  {% if job.source == 'pitch' %}<div class="notice">A pitch: there's no advertised opening, so the fit below compares
+    the role you'd do with your profile. The email and LinkedIn note are on the Apply tab; your pitches are on
+    <a href="/pitch">Pitch a company</a>.</div>{% endif %}
+  <div class="panel">
+    <h2>Fit: {{ job.score }}/100, {{ job.recommendation|verdict|lower }}</h2>
+    <div class="small">{{ s.summary }}</div>
+    {% for b in s.hard_blockers or [] %}<div class="bad small">⛔ {{ b }}</div>{% endfor %}
+    {% for c in s.concerns or [] %}<div class="warn small">⚠ {{ c }}</div>{% endfor %}
+    <details open><summary class="small">Score breakdown and skills</summary>
+      {% for c in s.criteria or [] %}
+      <div class="criterion">
+        <div class="head small"><span>{{ c.name }}</span><span>{{ c.points|round(1) }} / {{ c.max_points }}</span></div>
+        <div class="bar"><i style="width: {{ (100 * c.points / c.max_points)|round }}%"></i></div>
+        {% for r in c.reasons %}<div class="small muted">{{ r }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      {% set cov = coverage(s) %}{% if cov.asked %}<div class="small"><b>Covers {{ cov.covered }} of the {{ cov.asked }} skill{{ 's' if cov.asked != 1 }} this job asks for.</b></div>{% endif %}
+      {% if meaning_level(job) %}<div class="small"><b>By meaning:</b> {{ meaning_level(job) }}{% if job.description|length >= 300 %} ({{ '%.2f'|format(job.meaning) }}){% endif %}.
+        <span class="muted">Compares the whole job with your profile, not just shared words. Not part of the score yet.</span></div>{% endif %}
+      <div class="small"><b>Matching:</b> {% for k in s.matching_skills or [] %}<span class="chip">{{ k }}</span>{% else %}none detected{% endfor %}</div>
+      <div class="small"><b>Missing (required):</b> {% for k in s.missing_required or [] %}<span class="chip">{{ k }}</span>{% else %}none{% endfor %}
+        · <b>Missing (optional):</b> {% for k in s.missing_preferred or [] %}<span class="chip">{{ k }}</span>{% else %}none{% endfor %}</div>
+    </details>
+  </div>
+  {% if second.read or second.can %}
+  <div class="panel second-read">
+    <h2>Second read <span class="small muted">by AI, every point quoted from the posting</span></h2>
+    {% set r = second.read %}
+    {% if r %}
+      {% if r.role %}<p>{{ r.role }}</p>{% endif %}
+      {% if r.watch_outs %}<h3>Watch out</h3>
+      <ul class="read-lines">{% for x in r.watch_outs %}<li class="v-warn"><b>{{ x.point }}</b><q>{{ x.quote }}</q></li>{% endfor %}</ul>{% endif %}
+      {% if r.must_haves %}<h3>What they require</h3>
+      <ul class="read-lines">{% for x in r.must_haves %}<li class="v-good"><b>{{ x.point }}</b><q>{{ x.quote }}</q></li>{% endfor %}</ul>{% endif %}
+      {% if r.ask %}<h3>Worth asking</h3>
+      <ul class="read-lines">{% for q in r.ask %}<li class="v-ask">{{ q }} <button type="button" class="copy" data-copy="{{ q }}">Copy</button></li>{% endfor %}</ul>{% endif %}
+      <p class="small muted">Read {{ r.at[:10] }} by {{ r.model }}. Not part of the score: points the AI couldn't quote were left out.</p>
+    {% elif second.waiting %}
+      <p class="small">Waiting for your laptop: it reads the posting with its own AI the next time it's on.</p>
+    {% else %}
+      <p class="small muted">The AI reads the posting for what the score can't see: a bond, night shifts, a language
+        or nationality asked for, a short contract. About a minute on a laptop.</p>
+    {% endif %}
+    {% if second.can and not second.waiting %}
+    <form method="post" action="/jobs/{{ job.id }}/analyse" onsubmit="this.querySelector('button').textContent='Reading…'">
+      <button class="{{ 'ghost small-btn' if r else 'secondary' }}">{{ 'Read it again' if r else 'Get a second read' }}</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if visa %}
+  <div class="panel visa">
+    <h2>Visa</h2>
+    <ul class="visa-lines">{% for tone, text in visa.lines %}<li class="v-{{ tone }}">{{ text }}</li>{% endfor %}</ul>
+    {% if visa.source %}<div class="small muted">{{ visa.source }}</div>{% endif %}
+  </div>
+  {% endif %}
+  {% if job.notes and job.status in ('Discovered', 'Verified') %}<div class="small muted">{{ job.notes|replace('\n', ' · ') }}</div>{% endif %}
+  <div class="actions">{% if job.job_url %}<a class="btn secondary" href="{{ job.job_url }}" target="_blank" rel="noopener">Open the posting</a>{% endif %}</div>
+  {% if (job.description or '')|trim|length < 300 and job.job_url and job.source != 'pitch' %}
+  <div class="panel warnbox"><b>Only the alert email's snippet so far.</b>
+    <a href="{{ job.job_url }}" target="_blank" rel="noopener">Open the job posting</a>, then press <b>Save</b> in the
+    {{ app_name }} browser extension: the full job text and its apply link come in, and the score is worked out again.</div>
+  {% endif %}
+  {% if job.lang and job.lang != 'en' and not job.description_original %}
+  <form method="post" action="/jobs/{{ job.id }}/translate" class="panel warnbox"><b>This job is posted in {{ lang_names.get(job.lang, job.lang) }}.</b>
+    <button class="secondary">Translate it into English</button>
+    <span class="small muted">With the AI set up under Connections → AI; the original stays here.</span></form>
+  {% endif %}
+  <details class="panel"{% if (job.description or '')|trim|length >= 300 %} open{% endif %}><summary><b>Job description</b>{% if job.description_original %} <span class="chip">Translated from {{ lang_names.get(job.lang, job.lang) }}</span>{% endif %}</summary><pre class="jd">{{ job.description or 'No description saved.' }}</pre>
+    {% if job.description_original %}<details><summary class="small">The original ({{ lang_names.get(job.lang, job.lang) }})</summary><pre class="jd">{{ job.description_original }}</pre></details>{% endif %}</details>
+  <details class="panel"><summary><b>Correct the job facts</b> <span class="small muted">(fix anything {{ app_name }} read wrongly; saving re-scores)</span></summary>
+<form method="post" action="/jobs/{{ job.id }}/edit">
+  <div class="grid2">
+    <div><label>Job title</label><input name="title" value="{{ job.title }}" required></div>
+    <div><label>Company</label><input name="company" value="{{ job.company }}" required></div>
+    <div><label>Location</label><input name="location" value="{{ job.location }}"></div>
+    <div><label>Work arrangement</label><select name="work_arrangement">
+      {% for a in ['unknown', 'remote', 'hybrid', 'onsite'] %}<option {{ 'selected' if job.work_arrangement == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div><label>Date posted</label><input type="date" name="posted_date" value="{{ job.posted_date or '' }}"></div>
+    <div><label>Experience asked (as written)</label><input name="experience_text" value="{{ job.experience_text }}"></div>
+    <div><label>Minimum years</label><input name="experience_min_years" value="{{ job.experience_min_years if job.experience_min_years is not none else '' }}"></div>
+    <div><label>Salary (as written)</label><input name="salary_text" value="{{ job.salary_text }}"></div>
+    <div><label>Currency</label><input name="salary_currency" value="{{ job.salary_currency }}" placeholder="INR, AED, USD…"></div>
+    <div><label>Salary min per year</label><input name="salary_min_annual" value="{{ job.salary_min_annual|int if job.salary_min_annual else '' }}"></div>
+    <div><label>Salary max per year</label><input name="salary_max_annual" value="{{ job.salary_max_annual|int if job.salary_max_annual else '' }}"></div>
+    <div><label>Visa sponsorship</label><select name="sponsorship">
+      {% for a in ['unstated', 'offered', 'not_offered', 'not_needed'] %}<option {{ 'selected' if job.sponsorship == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div><label>Relocation support</label><select name="relocation">
+      {% for a in ['unstated', 'offered'] %}<option {{ 'selected' if job.relocation == a }}>{{ a }}</option>{% endfor %}</select></div>
+    <div><label>Original job URL</label><input name="job_url" value="{{ job.job_url }}"></div>
+    <div><label>Application URL</label><input name="apply_url" value="{{ job.apply_url }}"></div>
+  </div>
+  <label>Eligibility notes (who can apply, work-permit wording)</label><input name="eligibility_notes" value="{{ job.eligibility_notes }}">
+  <label>Full description</label><textarea name="description" style="min-height: 260px">{{ job.description }}</textarea>
+  <div class="actions"><button>Save and re-score</button><span class="muted small">Source: {{ job.source }} · added {{ job.created_at.strftime('%d %b %Y') }}</span></div>
+</form>
+<div class="actions">
+  <form class="inline" method="post" action="/jobs/{{ job.id }}/verify"><button class="secondary">Check if the link is still live</button></form>
+  <form class="inline" method="post" action="/jobs/{{ job.id }}/delete" onsubmit="return confirm('Delete this job and its history?')"><button class="danger">Delete job</button></form>
+  <span class="small muted">Last check: {{ job.last_verified.strftime('%d %b %Y %H:%M') if job.last_verified else 'never' }}{% if job.verify_note %} · {{ job.verify_note }}{% endif %}</span>
+</div>
+  </details>
+</section>
+
+<section class="tab-panel" id="cv" role="tabpanel">
+  <div class="panel">
+    <h2>Tailored CV and cover letter</h2>
+    {% if v %}
+      <div class="small">Using <a href="/cv/{{ v.id }}">v{{ v.version }}</a> ({{ bases[v.base_key].label }}) ·
+        <span class="{{ 'ok' if v.status == 'Approved' else 'warn' }}">{{ 'waiting for your check' if v.status == 'Awaiting Review' else v.status|lower }}</span>
+        {% if match is not none %} · keyword match <b>{{ match }}%</b> of this job's skills{% endif %}</div>
+      <div class="actions" style="margin:6px 0"><a class="btn secondary" href="/cv/{{ v.id }}/edit">Preview and edit</a><a class="btn ghost" href="/cv/{{ v.id }}">Check line by line</a></div>
+      {% if not approved %}<div class="small warn">Approve it before applying.</div>{% endif %}
+      <div class="small">
+        {% if files.cv_1page_pdf %}<a href="/files/{{ files.cv_1page_pdf }}">1-page ATS CV (PDF)</a> · {% endif %}
+        {% if files.cv_2page_pdf %}<a href="/files/{{ files.cv_2page_pdf }}">2-page CV (PDF)</a> · {% endif %}
+        {% if files.cover_pdf %}<a href="/files/{{ files.cover_pdf }}">Cover letter (PDF)</a> · {% endif %}
+        <a href="/files/{{ files.cv_1page_docx }}">editable DOCX</a>
+      </div>
+    {% else %}
+      <div class="small muted">Not created yet. {{ app_name }} builds a 1-page and a 2-page CV, a cover letter and answers from your profile, in a few seconds.</div>
+    {% endif %}
+    <details {{ 'open' if not v }}><summary class="small">{{ 'Create a new version' if v else 'Create' }}</summary>
+      <form method="post" action="/jobs/{{ job.id }}/package" onsubmit="this.querySelector('button').textContent='Creating…'">
+        <label>Base CV</label>
+        <select name="base_key">
+          <option value="auto">Automatic: {{ bases[auto_key].label }} ({{ auto_reason }})</option>
+          {% for k, b in choices.items() %}<option value="{{ k }}">{{ b.label }}</option>{% endfor %}
+        </select>
+        <div class="actions"><button>Create tailored CV and cover letter</button></div>
+      </form>
+    </details>
+  </div>
+</section>
+
+<section class="tab-panel" id="apply" role="tabpanel">
+  <div class="panel">
+    <h2>Apply: {{ kit.label }}</h2>
+    <form method="get" class="actions small" style="margin:4px 0">
+      <span class="muted">{{ detected.reason }}</span>
+      <select name="channel" onchange="this.form.submit()" style="width:auto">
+        {% for k, c in channels.items() %}<option value="{{ k }}" {{ 'selected' if k == channel_key }}>{{ c.label }}</option>{% endfor %}
+      </select>
+    </form>
+    <div class="small"><b>CV to use:</b> the {{ kit.cv }}-page {{ 'ATS ' if kit.cv == 1 else '' }}CV
+      {% if cv_pdf %}(<a href="/files/{{ cv_pdf }}">download</a>){% elif v %}(approve it in step 2 first){% else %}(create it in step 2){% endif %}
+      · <b>Cover letter:</b> {{ kit.cover }}</div>
+    <ol class="small">{% for st in kit.steps %}<li>{{ st }}</li>{% endfor %}</ol>
+    <div class="actions">
+      {% if job.apply_url %}<a class="btn" href="{{ job.apply_url }}" target="_blank" rel="noopener">Open apply page</a>
+      {% elif job.job_url %}<a class="btn" href="{{ job.job_url }}" target="_blank" rel="noopener">Open job</a>{% endif %}
+    </div>
+    {% if pkg.authorization %}{% set au = pkg.authorization %}
+      <div class="small">Visa: <b>{{ {'no': 'not needed', 'yes': 'sponsorship needed', 'review': 'check before applying'}[au.sponsorship_required] }}</b> · {{ au.reason }}</div>
+    {% endif %}
+
+    {% if channel_key == 'email' and email %}
+    <div class="panel" style="margin-top:8px">
+      {% if email.sent %}
+      <div class="notice good">Sent to {{ email.sent.to }} on {{ email.sent.at[:10] }} from {{ app_name }}.</div>
+      {% endif %}
+      <form method="post" action="/jobs/{{ job.id }}/send"
+            onsubmit="return confirm('Send this application from your Gmail to ' + this.to.value + ' now?')">
+      <b>Email application</b> <span class="small muted">{{ '(sent from your Gmail when you press Send)' if email.can_send else '(you send it from your own email app)' }}</span>
+      <label>To</label><input name="to" value="{{ email.to }}" placeholder="employer email" {{ '' if email.can_send else 'readonly' }} required>
+      <label>Subject <button type="button" class="copy" data-copy="{{ email.subject }}">Copy</button></label><input value="{{ email.subject }}" readonly>
+      <label>Text <button type="button" class="copy" data-copy-from="email-body">Copy</button></label><textarea id="email-body" name="body" {{ '' if email.can_send and not email.sent else 'readonly' }}>{{ email.body }}</textarea>
+      {% if email.can_send and not email.sent %}
+      {% if '[ADD:' in email.body %}<p class="small warn">Write the <code>[ADD: …]</code> line in your own words before you send.</p>{% endif %}
+      <label class="check"><input type="checkbox" name="with_letter"><span>Also attach the cover letter PDF</span></label>
+      <div class="actions"><button>Send application</button>
+        <span class="small muted">Attaches your approved 2-page CV (PDF). Marks the job Applied and plans a follow-up.</span></div>
+      {% elif not email.can_send %}
+      <div class="actions"><a class="btn" href="{{ email.mailto }}">Open email draft</a><span class="small muted">Attach the 2-page CV before
+        sending, or <a href="/connections#mail">set up sending from {{ app_name }}</a>.</span></div>
+      {% endif %}
+      </form>
+    </div>
+    {% endif %}
+
+    {% if channel_key == 'naukri' %}
+    <details class="panel" style="margin-top:8px"><summary><b>Naukri profile kit</b> <span class="small muted">(recruiters search Naukri by these)</span></summary>
+      <label>Resume headline ({{ portal.naukri_headline|length }}/250) <button class="copy" data-copy="{{ portal.naukri_headline }}">Copy</button></label>
+      <div class="small">{{ portal.naukri_headline }}</div>
+      <label>Key skills <button class="copy" data-copy="{{ portal.naukri_key_skills|join(', ') }}">Copy</button></label>
+      <div>{% for k in portal.naukri_key_skills %}<span class="chip">{{ k }}</span>{% endfor %}</div>
+    </details>
+    {% endif %}
+    {% if (channel_key == 'linkedin' or job.source == 'pitch') and pkg.outreach %}
+    <details class="panel" style="margin-top:8px"><summary><b>LinkedIn note</b></summary>
+      {% set note = pkg.outreach['LinkedIn message (under 300 characters)'] %}
+      <div class="small">{{ note }} <button class="copy" data-copy="{{ note }}">Copy</button></div>
+    </details>
+    {% endif %}
+
+    {% if pkg.answers %}
+    <details class="panel" style="margin-top:8px"><summary><b>Answers for the application form</b></summary>
+      {% for q, a in pkg.answers.items() %}<p class="small"><b>{{ q }}</b> <button class="copy" data-copy="{{ a }}">Copy</button><br>{{ a }}</p>{% endfor %}
+      {% if pkg.if_asked %}<div class="small muted">Only if the form asks:</div>
+        {% for q, a in pkg.if_asked.items() %}<p class="small"><b>{{ q }}</b> <button class="copy" data-copy="{{ a }}">Copy</button><br>{{ a }}</p>{% endfor %}{% endif %}
+    </details>
+    {% endif %}
+    <details class="panel" style="margin-top:8px"><summary><b>Your details, ready to copy</b></summary>
+      <dl class="kv">{% for k, val in quick %}<dt>{{ k }}</dt><dd>{{ val }} <button class="copy" data-copy="{{ val }}">Copy</button></dd>{% endfor %}</dl>
+    </details>
+  </div>
+  <div class="panel">
+    {% if job.applied_date %}
+      <b>Applied {{ job.applied_date.strftime('%d %b %Y') }}{% if job.apply_channel %} via {{ channels[job.apply_channel].label }}{% endif %}</b>
+      <div class="small muted">CV: {{ job.cv_version or 'not recorded' }}</div>
+    {% else %}
+      <b>Mark as applied</b> <span class="small muted">after you submit, so {{ app_name }} can track it and remind you to follow up</span>
+      <form method="post" action="/jobs/{{ job.id }}/applied">
+        <div class="grid2">
+          <div><label>Applied via</label><select name="channel">{% for k, c in channels.items() %}<option value="{{ k }}" {{ 'selected' if k == channel_key }}>{{ c.label }}</option>{% endfor %}</select></div>
+          <div><label>Date</label><input type="date" name="applied_date" value="{{ today }}"></div>
+          <div><label>Remind me to follow up in</label><select name="follow_up_days">
+            {% for d in [5, 7, 10, 14, 0] %}<option value="{{ d }}" {{ 'selected' if d == 7 }}>{{ d ~ ' days' if d else 'no reminder' }}</option>{% endfor %}</select></div>
+          <div><label>CV version sent</label><input name="cv_version" value="{{ ('v' ~ v.version ~ ' (' ~ bases[v.base_key].label ~ ') ' ~ kit.cv ~ '-page') if v else '' }}"></div>
+        </div>
+        <label>Note (optional)</label><input name="note" placeholder="e.g. referred by …, Easy Apply, applied on app">
+        <div class="actions"><button>I've applied</button></div>
+      </form>
+    {% endif %}
+  </div>
+  <div class="panel" id="referral">
+    <h2>Get referred <span class="small muted">a referral is often the surest way to get an interview</span></h2>
+    {% if worked_there %}<p class="notice good small">You worked at {{ worked_there }} before. Former employers interview
+      their old staff about twice as often: ask a former colleague to pass your CV on.</p>{% endif %}
+    {% if applied_there %}<p class="small muted">You also applied here for: {% for a in applied_there[:3] %}<a href="/jobs/{{ a.id }}">{{ a.title }}</a> ({{ a.status|label }}){{ ', ' if not loop.last }}{% endfor %}. Say so in your message: it shows real interest.</p>{% endif %}
+    {% if known %}
+    <div class="known">
+      <p class="small"><b>You know {{ known|length }} {{ 'person' if known|length == 1 else 'people' }} at {{ job.company }}</b> (your LinkedIn connections). Ask one of them first.</p>
+      {% for p in known[:5] %}
+      <form method="post" action="/jobs/{{ job.id }}/contacts" class="contact small">
+        <input type="hidden" name="name" value="{{ p.name }}"><input type="hidden" name="link" value="{{ p.url }}">
+        <input type="hidden" name="relation" value="LinkedIn connection{{ ' · ' ~ p.position[:40] if p.position }}">
+        <span>{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}
+          {% if p.position %}<span class="muted">· {{ p.position }}</span>{% endif %}</span>
+        {% if not job.contacts|selectattr('name', 'equalto', p.name)|list %}<button class="secondary">Add to ask</button>{% else %}<span class="chip">Added</span>{% endif %}
+      </form>
+      {% endfor %}
+    </div>
+    {% elif not has_network %}
+    <p class="small muted">Know who you know: upload your LinkedIn connections once under <a href="/network">More → People you know</a>, and every job shows them here.</p>
+    {% endif %}
+    <ol class="small">
+      <li>Find someone at {{ job.company }}. These open in your browser, signed in as you:
+        <ul>{% for l in ref_links %}<li><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.label }}</a> <span class="muted">· {{ l.why }}</span></li>{% endfor %}</ul></li>
+      <li>Send a short, honest message. Fill in how you know them.
+        <details><summary>Message</summary><textarea id="ref-msg">{{ ref_message }}</textarea>
+          <button class="copy" data-copy-from="ref-msg">Copy</button></details>
+        <details><summary>LinkedIn connection note (300 characters)</summary><textarea id="ref-short">{{ ref_short }}</textarea>
+          <button class="copy" data-copy-from="ref-short">Copy</button></details></li>
+      <li>Note who you asked, so {{ app_name }} can remind you after {{ 5 }} days.</li>
+    </ol>
+    {% for c in job.contacts %}
+    <div class="contact">
+      <div><b>{% if c.link %}<a href="{{ c.link if c.link.startswith('http') else ('mailto:' ~ c.link if '@' in c.link else 'https://' ~ c.link) }}" target="_blank" rel="noopener">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</b>
+        {% if c.relation %}<span class="small muted">· {{ c.relation }}</span>{% endif %}
+        {% if c.asked_on %}<span class="small muted">· asked {{ c.asked_on|posted }}</span>{% endif %}</div>
+      <form method="post" action="/contacts/{{ c.id }}" class="actions small" style="margin:4px 0">
+        <select name="status" onchange="this.form.submit()" style="width:auto">{% for st in contact_statuses %}<option {{ 'selected' if st == c.status }}>{{ st }}</option>{% endfor %}</select>
+        <button name="delete" value="1" class="ghost" onclick="return confirm('Remove {{ c.name }}?')">Remove</button>
+      </form>
+    </div>
+    {% endfor %}
+    <form method="post" action="/jobs/{{ job.id }}/contacts" class="grid2">
+      <div><label>Name</label><input name="name" required></div>
+      <div><label>LinkedIn link or email</label><input name="link"></div>
+      <div><label>How you know them</label><input name="relation" placeholder="same college, ex-colleague, recruiter…"></div>
+      <div style="align-self:end"><button class="secondary">Add person</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="tab-panel" id="prep" role="tabpanel">
+  <div class="panel">
+    <h2>Interview prep</h2>
+    <p class="small">A "tell me about yourself" answer, a question for each skill this job asks for with the lines of your profile that prove it, practical answers (notice period, salary), and questions to ask them. Everything comes from your profile.</p>
+    {% if s.missing_required %}<p class="small warn">Skills this job asks for that aren't in your profile: {{ s.missing_required|join(', ') }}. The prep page shows how to answer honestly.</p>{% endif %}
+    <div class="actions"><a class="btn" href="/jobs/{{ job.id }}/prep">Open interview prep</a></div>
+  </div>
+</section>
+
+<section class="tab-panel" id="track" role="tabpanel">
+  <div class="panel">
+    <h2>Track: {{ job.status|label }}</h2>
+    {% if job.proof_text or job.proof_image %}
+    <div class="proof small">
+      {% if job.proof_confirmed %}<b class="ok">The employer's page confirmed it</b>{% else %}<b class="warn">The page after Submit didn't show a confirmation</b>: look for a confirmation email, or check the form again{% endif %}
+      {% if job.applied_date %} · applied {{ job.applied_date.strftime('%d %b %Y') }}{% endif %}
+      {% if job.proof_image %} · <a href="/files/{{ job.proof_image }}" target="_blank">screenshot</a>{% endif %}
+      <details><summary>What the page said</summary><p class="muted">{{ job.proof_text[:600] }}</p></details>
+    </div>
+    {% endif %}
+    {% if job.follow_up_date %}
+      <div class="small {{ 'warn' if job.follow_up_date <= today else '' }}">Follow up on {{ job.follow_up_date.strftime('%d %b %Y') }}{% if job.follow_up_date <= today %} (due){% endif %}</div>
+      <form method="post" action="/jobs/{{ job.id }}/followup" class="actions small">
+        <input name="note" placeholder="what you did (optional)" style="max-width:260px">
+        <select name="next_in_days" style="width:auto"><option value="7">next reminder in 7 days</option><option value="14">in 14 days</option><option value="0">no more reminders</option></select>
+        <button class="secondary">I followed up</button>
+      </form>
+    {% endif %}
+    {% if job.follow_ups %}<div class="small muted">Followed up {{ job.follow_ups }} of 2 times.</div>{% endif %}
+    {% if follow_send %}
+    <details class="draft" {{ 'open' if (job.follow_up_date and job.follow_up_date <= today and not follow_send.blockers) }}>
+      <summary class="small"><b>Send a follow-up from your Gmail</b> <span class="muted">to {{ follow_send.to }}, in the same thread as your application</span></summary>
+      {% if follow_send.blockers %}<p class="small warn">{{ follow_send.blockers|join(' ') }}</p>
+      {% else %}
+      <form method="post" action="/jobs/{{ job.id }}/followup/send">
+        <p class="small"><b>Subject:</b> {{ follow_send.subject }}</p>
+        <textarea name="body" rows="9" aria-label="Follow-up text">{{ follow_send.body }}</textarea>
+        <div class="actions"><button>Send follow-up</button><span class="small muted">Sent only when you press it. It counts as a follow-up, and the next reminder is set.</span></div>
+      </form>
+      {% endif %}
+    </details>
+    {% endif %}
+    <form method="post" action="/jobs/{{ job.id }}/status" class="actions small">
+      <select name="status" style="width:auto">{% for st in statuses if st != 'Verified' or job.status == 'Verified' %}<option value="{{ st }}" {{ 'selected' if st == job.status }}>{{ st|label }}</option>{% endfor %}</select>
+      <select name="reason" style="width:auto"><option value="">reason, if Not for me</option>{% for r in reasons %}<option>{{ r }}</option>{% endfor %}</select>
+      <button class="secondary">Update status</button>
+    </form>
+    <details><summary class="small">Contacts, interviews, notes and history</summary>
+      <form method="post" action="/jobs/{{ job.id }}/tracker">
+        <div class="grid2">
+          <div><label>CV version used</label><input name="cv_version" value="{{ job.cv_version }}"></div>
+          <div><label>Applied on</label><input type="date" name="applied_date" value="{{ job.applied_date or '' }}"></div>
+          <div><label>Recruiter contact</label><input name="recruiter_contact" value="{{ job.recruiter_contact }}"></div>
+          <div><label>Interview dates</label><input name="interview_dates" value="{{ job.interview_dates }}"></div>
+          <div><label>Follow-up on</label><input type="date" name="follow_up_date" value="{{ job.follow_up_date or '' }}"></div>
+          <div><label>Salary offered</label><input name="salary_offered" value="{{ job.salary_offered }}"></div>
+        </div>
+        <label>Notes</label><textarea name="notes">{{ job.notes }}</textarea>
+        <div class="actions"><button class="secondary">Save</button></div>
+      </form>
+      <div class="small muted">{% for h in job.history %}{{ h.changed_at.strftime('%d %b %Y %H:%M') }}: {{ h.from_status|label if h.from_status else 'new' }} → {{ h.to_status|label }}{% if h.note %} ({{ h.note }}){% endif %}<br>{% endfor %}</div>
+    </details>
+  </div>
+
+  <div class="panel" id="calendar">
+    <h2>Interviews and reminders</h2>
+    {% for e in events %}
+    <div class="item-row"><span><b>{{ e.kind }}</b> · {{ e.when.strftime('%a %d %b %Y, %H:%M') if e.when.hour is defined else e.when.strftime('%a %d %b %Y') }}</span>
+      <a class="btn secondary" href="{{ e.google }}" target="_blank" rel="noopener">Add to Google Calendar</a></div>
+    {% else %}<p class="small muted">No interview or follow-up date yet.</p>{% endfor %}
+    <form method="post" action="/jobs/{{ job.id }}/interview" class="actions small">
+      <label style="margin:0">Interview on <input type="datetime-local" name="when" required style="width:auto"></label>
+      <button class="secondary">Add interview</button>
+    </form>
+    <p class="small muted">Or <a href="/calendar.ics">download all dates</a> for any calendar app.</p>
+  </div>
+
+  {% if no_reply %}
+  <div class="panel">
+    <h2>No reply for {{ no_reply }} days</h2>
+    <p class="small">Most companies that want to interview reply within a few weeks. Close it so your board shows what's live; if they write later, move it back.</p>
+    <form method="post" action="/jobs/{{ job.id }}/no-reply" class="actions"><button class="secondary">Close it: no reply</button></form>
+  </div>
+  {% endif %}
+
+  {% macro draft(title, d, note) -%}
+  <details class="panel draft" {{ 'open' if (job.follow_up_date and job.follow_up_date <= today and title.startswith('Follow')) }}>
+    <summary><b>{{ title }}</b> <span class="small muted">{{ note }}</span></summary>
+    <label>Subject <button class="copy" data-copy="{{ d.subject }}">Copy</button></label><input value="{{ d.subject }}" readonly>
+    <label>Text <button class="copy" data-copy-from="draft-{{ title[:6] }}">Copy</button></label>
+    <textarea id="draft-{{ title[:6] }}">{{ d.body }}</textarea>
+    {% set to = (job.recruiter_contact|regex_email) %}
+    <div class="actions"><a class="btn secondary" href="mailto:{{ to }}?subject={{ d.subject|urlencode }}&body={{ d.body|urlencode }}">Open in my email app</a>
+      <span class="small muted">You send it yourself. Fill in the [ADD] parts first.</span></div>
+  </details>
+  {%- endmacro %}
+  {% if job.applied_date and job.status in ('Applied', 'Recruiter Contacted') %}{{ draft('Follow-up email', follow_up, 'a short check-in, about a week after applying') }}{% endif %}
+  {% if job.status in ('Interview Scheduled', 'Interview Completed') %}{{ draft('Thank-you email', thank_you, 'send it the same day as the interview') }}{% endif %}
+
+  {% if offer or job.status in ('Interview Completed', 'Offer Received') %}
+  <div class="panel" id="offer">
+    <h2>Offer</h2>
+    {% if offer and offer.ctc %}
+      {% if pay %}
+      <table class="money-table">
+        <tr><td>CTC</td><td>₹{{ '{:,.0f}'.format(offer.ctc) }}</td></tr>
+        {% if offer.variable %}<tr><td>Variable / bonus (not guaranteed)</td><td>− ₹{{ '{:,.0f}'.format(offer.variable) }}</td></tr>{% endif %}
+        {% if pay.employer_pf %}<tr><td>Employer PF (goes to your PF account)</td><td>− ₹{{ '{:,.0f}'.format(pay.employer_pf) }}</td></tr>{% endif %}
+        {% if pay.gratuity %}<tr><td>Gratuity (paid only after 5 years)</td><td>− ₹{{ '{:,.0f}'.format(pay.gratuity) }}</td></tr>{% endif %}
+        <tr><td>Your PF (savings)</td><td>− ₹{{ '{:,.0f}'.format(pay.employee_pf) }}</td></tr>
+        <tr><td>Professional tax</td><td>− ₹{{ '{:,.0f}'.format(pay.professional_tax) }}</td></tr>
+        <tr><td>Income tax, new regime</td><td>− ₹{{ '{:,.0f}'.format(pay.tax) }}</td></tr>
+        <tr class="total"><td>In your hand each month</td><td>₹{{ '{:,.0f}'.format(pay.in_hand_month) }}</td></tr>
+        {% if pay.variable_in_hand %}<tr><td>Plus the bonus, if paid in full (after tax)</td><td>₹{{ '{:,.0f}'.format(pay.variable_in_hand) }} a year</td></tr>{% endif %}
+      </table>
+      <p class="small muted">Estimate with {{ tax_year }} new-regime slabs, basic pay {{ 'assumed at 40% of fixed pay' if pay.basic_assumed else 'as entered' }}{{ ', PF on basic up to ₹15,000 a month' if not offer.pf_full_basic }}. Ask HR for the salary break-up to make it exact.</p>
+      {% else %}<p>{{ offer.currency }} {{ '{:,.0f}'.format(offer.ctc) }} a year: {{ offer.currency }} {{ '{:,.0f}'.format(offer.ctc / 12) }} a month,
+        {{ 'with no income tax there, so close to what you get' if offer.currency in no_tax else 'before tax: ask HR what arrives after tax and deductions' }}.</p>{% endif %}
+      {% if offer.joining or offer.deadline %}<p class="small">{% if offer.joining %}Joining: {{ offer.joining }}. {% endif %}{% if offer.deadline %}<b>Reply by {{ offer.deadline }}.</b>{% endif %}</p>{% endif %}
+      <div class="actions"><a class="btn secondary" href="/offers">Compare all offers</a></div>
+    {% else %}
+      <p class="small">Got an offer? Enter the numbers from the offer letter to see your monthly take-home and a reply you can send.</p>
+    {% endif %}
+    <details {{ 'open' if not offer }}><summary class="small">{{ 'Change the offer details' if offer else 'Enter the offer' }}</summary>
+      <form method="post" action="/jobs/{{ job.id }}/offer">
+        <div class="grid2">
+          <div><label>CTC per year (e.g. 5.5 LPA or 550000)</label><input name="ctc" value="{{ '{:.0f}'.format(offer.ctc) if offer and offer.ctc else '' }}" required></div>
+          <div><label>Variable / bonus inside the CTC</label><input name="variable" value="{{ '{:.0f}'.format(offer.variable) if offer and offer.variable else '' }}" placeholder="0"></div>
+          <div><label>Basic pay per year (from the break-up)</label><input name="basic" value="{{ '{:.0f}'.format(offer.basic) if offer and offer.basic else '' }}" placeholder="leave empty to assume 40%"></div>
+          <div><label>Professional tax per year</label><input name="professional_tax" value="{{ '{:.0f}'.format(offer.professional_tax) if offer else 2500 }}"></div>
+          <div><label>Currency</label><input name="currency" value="{{ offer.currency if offer else 'INR' }}"></div>
+          <div><label>Joining date</label><input name="joining" value="{{ offer.joining if offer else '' }}"></div>
+          <div><label>Reply by</label><input name="deadline" value="{{ offer.deadline if offer else '' }}"></div>
+        </div>
+        <label><input type="checkbox" name="pf_in_ctc" value="1" {{ 'checked' if not offer or offer.pf_in_ctc }}> Employer PF is part of the CTC</label>
+        <label><input type="checkbox" name="pf_full_basic" value="1" {{ 'checked' if offer and offer.pf_full_basic }}> PF on the full basic (not capped at ₹15,000 a month)</label>
+        <label><input type="checkbox" name="gratuity_in_ctc" value="1" {{ 'checked' if offer and offer.gratuity_in_ctc }}> Gratuity is part of the CTC</label>
+        <label>Notes</label><input name="notes" value="{{ offer.notes if offer else '' }}" placeholder="benefits, insurance, bond, work hours…">
+        <div class="actions"><button>Save offer</button></div>
+      </form>
+    </details>
+  </div>
+  {% if script %}
+  <details class="panel draft" open>
+    <summary><b>Reply to the offer</b> <span class="small muted">{{ 'asks for your expected pay' if script.below_expected else 'only true facts; edit before sending' }}</span></summary>
+    <label>Text <button class="copy" data-copy-from="negotiate">Copy</button></label>
+    <textarea id="negotiate">{{ script.text }}</textarea>
+    <ul class="small">{% for t in script.tips %}<li>{{ t }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

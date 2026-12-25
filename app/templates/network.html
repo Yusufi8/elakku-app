@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}People you know · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>People you know</h1>
+    <p>A referral is the surest way to an interview: about 4 in 10 referred applications get one, against 3 in 100
+      sent cold. Elakku shows your LinkedIn connections at each job's company. It never reads LinkedIn: you give it the
+      list LinkedIn lets you download about your own account.</p>
+  </div>
+  {% if people %}<div class="rd-meta"><span class="chip">{{ people }} connections at {{ companies }} companies</span></div>{% endif %}
+</div>
+{% if msg %}<div class="notice good" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+
+{% if people %}
+<div class="panel">
+  <h2>Your jobs where you know someone</h2>
+  {% if matches %}
+  <div class="list">
+    {% for m in matches[:30] %}
+    <div class="item"><span><a href="/jobs/{{ m.job.id }}#referral">{{ m.job.title }}</a>
+      <span class="muted small">{{ m.job.company }} · {{ m.people|map(attribute='name')|list|join(', ') if m.people|length <= 3 else (m.people[:3]|map(attribute='name')|list|join(', ')) ~ ' and ' ~ (m.people|length - 3) ~ ' more' }}</span></span>
+      <a class="small" href="/jobs/{{ m.job.id }}#referral">Ask →</a></div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="small muted">None of your open jobs is at a company where you have a connection yet. New jobs are checked as they come in.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>{% if people %}Update your connections{% else %}Add your connections (2 minutes, once){% endif %}</h2>
+  <ol class="small">
+    <li>Open <a href="{{ help_url }}" target="_blank" rel="noopener">LinkedIn → Settings → Data privacy → Get a copy of your data</a>.</li>
+    <li>Choose <b>Connections</b> only, and request the archive. LinkedIn emails you a link, usually within minutes.</li>
+    <li>Unzip it and upload <b>Connections.csv</b> here.</li>
+  </ol>
+  <form method="post" action="/network" enctype="multipart/form-data" class="actions">
+    <input type="file" name="file" accept=".csv,text/csv" required aria-label="Connections.csv">
+    <button>Upload</button>
+  </form>
+  <p class="small muted">Only names, profile links, companies and positions are kept, in your own data. Email addresses in the file are dropped.</p>
+  {% if people %}
+  <form method="post" action="/network" class="actions">
+    <button class="ghost" name="forget" value="1" onclick="return confirm('Remove your connections from Elakku?')">Remove my connections</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

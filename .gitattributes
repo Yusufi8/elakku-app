@@ -1,0 +1,3 @@
+install/*.cmd text eol=crlf
+install/*.sh text eol=lf
+install/*.command text eol=lf

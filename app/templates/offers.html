@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Offers · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Offers</h1><p>Side by side, the best a month first, compared in {{ rows[0].my_currency if rows else 'your currency' }}.</p></div></div>
+{% if not rows %}
+<div class="panel empty">No offers yet. When you get one, open the job, go to <b>Track</b> and enter the numbers from the offer letter.</div>
+{% else %}
+{% set best = rows[0].mine or 0 %}
+<div class="offer-grid">
+  {% for r in rows %}{% set o = r.offer %}{% set j = r.job %}
+  <div class="panel">
+    <h2 style="margin-top:0"><a href="/jobs/{{ j.id }}#track">{{ j.title }}</a></h2>
+    <div class="meta small muted">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</div>
+    {% if r.pay %}
+    <table class="money-table">
+      <tr><td>CTC</td><td>₹{{ '{:,.0f}'.format(o.ctc) }}</td></tr>
+      <tr><td>Fixed pay</td><td>₹{{ '{:,.0f}'.format(r.pay.fixed) }}</td></tr>
+      <tr><td>Variable (not guaranteed)</td><td>₹{{ '{:,.0f}'.format(o.variable) }}</td></tr>
+      <tr><td>PF savings a year</td><td>₹{{ '{:,.0f}'.format(r.pay.savings_pf) }}</td></tr>
+      <tr class="total"><td>In hand a month</td><td>₹{{ '{:,.0f}'.format(r.pay.in_hand_month) }}</td></tr>
+    </table>
+    {% else %}
+    <table class="money-table">
+      <tr><td>A year</td><td>{{ o.currency }} {{ '{:,.0f}'.format(o.ctc) }}</td></tr>
+      <tr class="total"><td>A month, {{ r.kind }}</td><td>{{ o.currency }} {{ '{:,.0f}'.format(r.month) }}</td></tr>
+      {% if r.mine is not none and o.currency != r.my_currency %}<tr><td>About, in {{ r.my_currency }}</td><td>{{ r.my_currency }} {{ '{:,.0f}'.format(r.mine) }}</td></tr>{% endif %}
+    </table>
+    {% endif %}
+    {% if not loop.first and best and r.mine is not none %}<p class="small muted">About {{ r.my_currency }} {{ '{:,.0f}'.format(best - r.mine) }} a month less than the top offer{{ ' (rough conversion)' if o.currency != rows[0].offer.currency }}.</p>{% endif %}
+    <p class="small">{% if o.joining %}Joining: {{ o.joining }}<br>{% endif %}{% if o.deadline %}<b>Reply by {{ o.deadline }}</b><br>{% endif %}{{ o.notes }}</p>
+    {% if j.score is not none %}<p class="small muted">Match score {{ j.score }}{% if j.repost_count %} · reposted {{ j.repost_count }}×{% endif %}</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="small muted">Indian offers: take-home with {{ tax_year }} new-regime tax slabs. Gulf offers: no income tax. Elsewhere the monthly figure is before tax. Other currencies are converted roughly. Money isn't everything: compare the work, the team, learning and travel too.</p>
+{% endif %}
+{% endblock %}

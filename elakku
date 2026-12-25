@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Elakku from the command line. Run ./elakku help (or just elakku, once setup has linked it).
+set -euo pipefail
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cd "$DIR"
+PY=.venv/bin/python
+
+need_setup() { [ -x "$PY" ] || ./setup.sh; }
+
+case "${1:-help}" in
+  start|run)
+    need_setup
+    exec "$PY" -m app.main ;;
+  setup)
+    exec ./setup.sh ;;
+  search)
+    need_setup
+    exec "$PY" -m app.discover ;;
+  schedule)
+    shift; exec ./schedule.sh "${1:-status}" ;;
+  backup)
+    shift; exec ./backup.sh "$@" ;;
+  test)
+    need_setup
+    shift; exec "$PY" -m pytest -q "$@" ;;
+  mcp)
+    need_setup
+    exec "$PY" -m app.mcp_server ;;
+  move-online)
+    need_setup
+    server="${2:?Usage: elakku move-online elakku-server you@example.com}"
+    email="${3:?Usage: elakku move-online elakku-server you@example.com}"
+    [[ "$email" =~ ^[^[:space:]\'\"]+@[^[:space:]\'\"]+$ ]] || { echo "That doesn't look like an email address: $email" >&2; exit 1; }
+    file="$("$PY" -m app.backup --file "$HOME/elakku-backups" | sed -n 's/^Backup saved: \(.*\) (.*/\1/p')"
+    echo "Sending $file to $server ..."
+    ssh "$server" "cd ~/elakku/deploy && docker compose exec -T elakku python -m app.hosted import '$email' && docker compose restart elakku" < "$file"
+    echo "Done: your profile, jobs and CVs are on the server. Sign in again there." ;;
+  online)
+    need_setup
+    shift; exec "$PY" -m app.hosted "$@" ;;
+  help|-h|--help)
+    cat <<'EOF'
+Elakku commands:
+  elakku start               open the dashboard (http://127.0.0.1:8000 unless .env says otherwise)
+  elakku setup               install or update everything Elakku needs
+  elakku search              run a job search now
+  elakku schedule install    search every day automatically   (also: remove, status)
+  elakku backup [FOLDER]     one backup file of your data      (default: ~/elakku-backups)
+  elakku test                run the automated tests
+  elakku mcp                 start the MCP server for Claude / ChatGPT
+  elakku move-online SERVER EMAIL   copy your profile, jobs and CVs to your online account, e.g.
+                             "elakku move-online elakku-server you@example.com" (deploy/server/README.md)
+  elakku online ...          online version tools, e.g. "elakku online invite Ravi" (see deploy/README.md)
+EOF
+    ;;
+  *)
+    echo "Unknown command: $1. Run: elakku help" >&2; exit 1 ;;
+esac

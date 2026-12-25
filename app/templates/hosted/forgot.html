@@ -1,0 +1,26 @@
+{% extends "page.html" %}
+{% block title %}Forgot password · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>Forgot your password?</h1>
+  {% if on_laptop %}
+  <div class="notice good">This copy runs on your own computer, so you can set a new password from it. In the Elakku folder,
+    open a second terminal and run <code>python start.py reset-password</code> (on Windows: <code>py start.py reset-password</code>).
+    It prints a link that works once; open it here and choose a new password.</div>
+  {% endif %}
+  {% if sent %}
+  <div class="notice good">If that account has Telegram linked, a link is on its way. Open it within {{ minutes }} minutes to set
+    a new password.</div>
+  {% elif telegram %}
+  <p class="small muted">If your account has Telegram linked, we'll send a link to your Telegram chat to set a new
+    password. It works once, for {{ minutes }} minutes.</p>
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  <form method="post" action="/forgot">
+    <label>Email</label><input name="email" type="email" value="{{ email or '' }}" autocomplete="username" required autofocus>
+    <div class="actions"><button>Send the link</button></div>
+  </form>
+  {% endif %}
+  <p class="small muted">{% if telegram %}No Telegram linked? Write{% else %}Write{% endif %} to {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}the person who invited you{% endif %} from your account's email address.</p>
+  <p class="small muted"><a href="/login">Back to sign in</a></p>
+</div>
+{% endblock %}

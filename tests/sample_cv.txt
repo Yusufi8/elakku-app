@@ -1,0 +1,27 @@
+Priya Raman
+Python Developer
+Bengaluru, Karnataka, India | +91 98765 43210 | priya.raman@example.com | linkedin.com/in/priya-raman-example
+
+PROFESSIONAL SUMMARY
+Python developer with two years of experience building REST APIs and data pipelines.
+
+EXPERIENCE
+Python Developer
+Acme Analytics Pvt Ltd, Bengaluru | Jun 2024 – Present
+- Built REST APIs in Django and FastAPI used by the sales dashboard.
+- Moved nightly reports from Excel macros to Python and PostgreSQL jobs.
+- Wrote unit tests with pytest and reviewed pull requests on GitHub.
+
+Software Engineering Intern
+Bright Labs, Chennai | Jan 2024 – May 2024
+- Built a Flask admin panel for support tickets.
+- Fixed bugs in a React front end.
+
+EDUCATION
+B.E. Computer Science, Anna University, Chennai, 2020 – 2024
+
+SKILLS
+Python, Django, FastAPI, Flask, PostgreSQL, SQL, REST APIs, Git, Docker, pytest, React, Linux
+
+PROJECTS
+Expense Tracker: A personal web app in Flask with charts of monthly spending.

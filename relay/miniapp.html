@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Elakku jobs</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --text: var(--tg-theme-text-color, #1b1b1f);
+    --hint: var(--tg-theme-hint-color, #6b6f76);
+    --link: var(--tg-theme-link-color, #2a73c9);
+    --btn: var(--tg-theme-button-color, #2a73c9);
+    --btn-text: var(--tg-theme-button-text-color, #ffffff);
+    --card: var(--tg-theme-secondary-bg-color, #f1f2f5);
+    --danger: var(--tg-theme-destructive-text-color, #d0342c);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: var(--tg-theme-bg-color, #17181c);
+      --text: var(--tg-theme-text-color, #f2f2f4);
+      --hint: var(--tg-theme-hint-color, #9a9ea6);
+      --link: var(--tg-theme-link-color, #6ab0ff);
+      --card: var(--tg-theme-secondary-bg-color, #24262c);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    max-width: 480px; margin: 0 auto;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
+  }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  header h1 { font-size: 20px; margin: 0; }
+  #progress { color: var(--hint); font-size: 15px; }
+  main { flex: 1; display: flex; flex-direction: column; }
+  .card {
+    background: var(--card); border-radius: 18px; padding: 20px 18px;
+    flex: 1; display: flex; flex-direction: column; gap: 10px;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    transition: transform .22s ease, opacity .22s ease;
+    position: relative; min-height: 320px;
+  }
+  .card.dragging { transition: none; }
+  .card h2 { font-size: 23px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+  .company { font-size: 18px; font-weight: 600; }
+  .meta { color: var(--hint); font-size: 16px; }
+  .score { font-size: 16px; font-weight: 600; }
+  .fit { font-size: 17px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+  .chips li {
+    font-size: 14px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--hint); color: var(--hint);
+  }
+  .open {
+    margin-top: auto; align-self: flex-start;
+    color: var(--link); font-size: 17px; min-height: 44px;
+    display: inline-flex; align-items: center;
+    background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer;
+  }
+  .stamp {
+    position: absolute; top: 18px; right: 18px; font-weight: 700; font-size: 18px;
+    padding: 4px 10px; border-radius: 8px; border: 2px solid currentColor; opacity: 0;
+  }
+  .actions { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; margin-top: 14px; }
+  button.act, button.main {
+    min-height: 52px; border-radius: 14px; border: 0; font-size: 17px; font-weight: 600;
+    cursor: pointer; padding: 8px 10px;
+  }
+  button.act { background: var(--card); color: var(--text); }
+  button.act.yes, button.main { background: var(--btn); color: var(--btn-text); }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, .open:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .hint { color: var(--hint); font-size: 14px; text-align: center; margin-top: 10px; }
+  .message {
+    flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; gap: 16px; padding: 24px 8px;
+  }
+  .message p { font-size: 19px; margin: 0; }
+  .message .big { font-size: 44px; }
+  .message .err { color: var(--danger); }
+  button.main { min-width: 180px; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Your jobs</h1>
+  <span id="progress" aria-live="polite"></span>
+</header>
+<main id="main" aria-live="polite">
+  <div class="message" id="loading"><p>Loading your jobs…</p></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var initData = (tg && tg.initData) || "";
+  var cards = [];
+  var index = 0;
+  var busy = false;
+  var main = document.getElementById("main");
+  var progress = document.getElementById("progress");
+
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+
+  function haptic(kind) {
+    try {
+      if (!tg || !tg.HapticFeedback) return;
+      if (kind === "yes") tg.HapticFeedback.notificationOccurred("success");
+      else tg.HapticFeedback.impactOccurred(kind === "no" ? "medium" : "light");
+    } catch (e) {}
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function clear() { while (main.firstChild) main.removeChild(main.firstChild); }
+
+  function showMessage(icon, text, button) {
+    clear();
+    progress.textContent = "";
+    var box = el("div", "message");
+    if (icon) { var i = el("div", "big", icon); i.setAttribute("aria-hidden", "true"); box.appendChild(i); }
+    var p = el("p", button && button.error ? "err" : "", text);
+    box.appendChild(p);
+    if (button) {
+      var b = el("button", "main", button.label);
+      b.type = "button";
+      b.addEventListener("click", button.onClick);
+      box.appendChild(b);
+      setTimeout(function () { b.focus(); }, 0);
+    }
+    main.appendChild(box);
+  }
+
+  function showError(text, retry) {
+    showMessage("⚠️", text, { label: "Try again", onClick: retry, error: true });
+  }
+
+  function errorText(status) {
+    if (!initData) return "Please open this from your Elakku chat in Telegram.";
+    if (status === 401) return "This chat is not linked to this Elakku, or the page is old. Close it and open the deck again from the chat.";
+    if (status === 0) return "Could not reach your relay. Check your internet and try again.";
+    return "Something went wrong on the relay. Please try again.";
+  }
+
+  function call(method, path, body) {
+    var opts = { method: method, headers: { "X-Init-Data": initData }, cache: "no-store" };
+    if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) { var e = new Error("http"); e.status = r.status; throw e; }
+        return data;
+      });
+    }, function () { var e = new Error("net"); e.status = 0; throw e; });
+  }
+
+  function load() {
+    showMessage("", "Loading your jobs…");
+    if (!initData) { showError(errorText(401), load); return; }
+    call("GET", "/deck").then(function (deck) {
+      cards = (deck && Array.isArray(deck.cards)) ? deck.cards.filter(function (c) { return c && c.id !== undefined; }) : [];
+      index = 0;
+      if (!cards.length) {
+        showMessage("🌱", "No new jobs right now. Your Elakku will send more to this chat when it finds them.",
+          { label: "Close", onClick: close });
+        return;
+      }
+      render();
+    }, function (e) { showError(errorText(e.status), load); });
+  }
+
+  function close() { if (tg) tg.close(); else window.close(); }
+
+  function scoreText(s) {
+    if (typeof s !== "number" || !isFinite(s)) return "";
+    var v = s > 0 && s <= 1 ? Math.round(s * 100) : Math.round(s);
+    return "Match " + v + "%";
+  }
+
+  function openPost(url) {
+    if (!/^https?:\/\//i.test(url)) return;
+    if (tg && tg.openLink) tg.openLink(url); else window.open(url, "_blank", "noopener");
+  }
+
+  function render() {
+    clear();
+    if (index >= cards.length) { done(); return; }
+    var c = cards[index];
+    progress.textContent = (index + 1) + " of " + cards.length;
+
+    var card = el("article", "card");
+    card.setAttribute("aria-label", "Job " + (index + 1) + " of " + cards.length);
+    var stamp = el("div", "stamp"); stamp.setAttribute("aria-hidden", "true");
+    card.appendChild(stamp);
+    card.appendChild(el("h2", "", c.title || "Untitled job"));
+    if (c.company) card.appendChild(el("div", "company", c.company));
+    var meta = [c.place, c.pay].filter(function (x) { return x; }).join(" · ");
+    if (meta) card.appendChild(el("div", "meta", meta));
+    var sc = scoreText(c.score);
+    if (sc) card.appendChild(el("div", "score", sc));
+    if (c.fit) card.appendChild(el("div", "fit", c.fit));
+    if (Array.isArray(c.flags) && c.flags.length) {
+      var ul = el("ul", "chips");
+      ul.setAttribute("aria-label", "Notes");
+      c.flags.forEach(function (f) { if (f) ul.appendChild(el("li", "", f)); });
+      card.appendChild(ul);
+    }
+    if (typeof c.url === "string" && /^https?:\/\//i.test(c.url)) {
+      var a = el("button", "open", "Open the post");
+      a.type = "button";
+      a.addEventListener("click", function () { openPost(c.url); });
+      card.appendChild(a);
+    }
+    main.appendChild(card);
+
+    var row = el("div", "actions");
+    row.appendChild(actButton("❌ Skip", "Skip this job", "no"));
+    row.appendChild(actButton("⏰ Later", "Decide on this job later", "later"));
+    row.appendChild(actButton("✅ Make my CV", "Yes, make my CV for this job", "yes"));
+    main.appendChild(row);
+    main.appendChild(el("div", "hint", "Swipe right for yes, left to skip, up for later."));
+
+    attachSwipe(card, stamp);
+  }
+
+  function actButton(label, aria, action) {
+    var b = el("button", "act" + (action === "yes" ? " yes" : ""), label);
+    b.type = "button";
+    b.setAttribute("aria-label", aria);
+    b.addEventListener("click", function () { act(action); });
+    return b;
+  }
+
+  function setButtons(disabled) {
+    var bs = main.querySelectorAll("button.act");
+    for (var i = 0; i < bs.length; i++) bs[i].disabled = disabled;
+  }
+
+  function fly(card, action) {
+    if (!card) return;
+    var x = action === "yes" ? 1 : action === "no" ? -1 : 0;
+    card.style.transform = x ? "translateX(" + (x * 120) + "%) rotate(" + (x * 12) + "deg)" : "translateY(-110%)";
+    card.style.opacity = "0";
+  }
+
+  function act(action) {
+    if (busy || index >= cards.length) return;
+    busy = true;
+    setButtons(true);
+    haptic(action);
+    var card = main.querySelector(".card");
+    fly(card, action);
+    var job = cards[index];
+    call("POST", "/swipe", { job_id: Number(job.id), action: action }).then(function () {
+      busy = false;
+      index += 1;
+      render();
+    }, function (e) {
+      busy = false;
+      showError(errorText(e.status), function () { render(); act(action); });
+    });
+  }
+
+  function done() {
+    progress.textContent = "";
+    showMessage("🎉", "All done. Your Elakku makes the CVs and sends them to this chat.",
+      { label: "Close", onClick: close });
+  }
+
+  function attachSwipe(card, stamp) {
+    var startX = 0, startY = 0, dx = 0, dy = 0, active = false, id = null;
+    var LIMIT = 90;
+    function decide() {
+      if (dx > LIMIT && Math.abs(dx) > Math.abs(dy)) return "yes";
+      if (dx < -LIMIT && Math.abs(dx) > Math.abs(dy)) return "no";
+      if (dy < -LIMIT && Math.abs(dy) > Math.abs(dx)) return "later";
+      return null;
+    }
+    card.addEventListener("pointerdown", function (e) {
+      if (busy || (e.target && e.target.closest && e.target.closest("button"))) return;
+      active = true; id = e.pointerId; startX = e.clientX; startY = e.clientY; dx = dy = 0;
+      card.classList.add("dragging");
+      try { card.setPointerCapture(id); } catch (err) {}
+    });
+    card.addEventListener("pointermove", function (e) {
+      if (!active || e.pointerId !== id) return;
+      dx = e.clientX - startX; dy = e.clientY - startY;
+      card.style.transform = "translate(" + dx + "px," + Math.min(0, dy) + "px) rotate(" + (dx / 20) + "deg)";
+      var d = decide();
+      stamp.textContent = d === "yes" ? "CV" : d === "no" ? "SKIP" : d === "later" ? "LATER" : "";
+      stamp.style.opacity = d ? "1" : "0";
+    });
+    function end(e) {
+      if (!active || (e && e.pointerId !== id)) return;
+      active = false;
+      card.classList.remove("dragging");
+      var d = decide();
+      if (d) { act(d); } else { card.style.transform = ""; stamp.style.opacity = "0"; }
+    }
+    card.addEventListener("pointerup", end);
+    card.addEventListener("pointercancel", end);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (!main.querySelector(".card") || busy) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); act("yes"); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); act("no"); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); act("later"); }
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

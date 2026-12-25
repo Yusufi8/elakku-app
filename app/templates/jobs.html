@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_card, pass_dialog, jobs_views with context %}
+{% block title %}Jobs · {{ app_name }}{% endblock %}
+{% block content %}
+{% set back = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+{{ jobs_views('list') }}
+<div class="page-head">
+  <div><h1>Jobs</h1><p>{{ jobs|length }} job{{ 's' if jobs|length != 1 }}{% if f.q %} matching "{{ f.q }}"{% endif %}, best match first.</p></div>
+  <div class="actions desktop-only" style="margin:0">
+    <form method="post" action="/rescore"><button class="secondary">Re-score all</button></form>
+    <a class="btn secondary" href="/export.xlsx">Export Excel</a>
+    <a class="btn ghost" href="/export.csv">CSV</a>
+  </div>
+</div>
+<nav class="place-tabs" aria-label="Where">
+  <a class="place-tab {{ 'on' if not f.place }}" href="{{ all_places_href }}" data-place="">Everywhere</a>
+  {% for t in place_tabs %}<a class="place-tab {{ 'on' if f.place == t.key }}" href="{{ t.href }}" data-place="{{ t.key }}">{{ t.label }} <b>{{ t.n }}</b></a>{% endfor %}
+</nav>
+{% for t in place_tabs if t.key == 'abroad' and f.place == 'abroad' %}
+<nav class="place-tabs countries" aria-label="Country">
+  {% for name, n, href in t.countries %}<a class="place-tab small {{ 'on' if f.country == name }}" href="{{ href }}">{{ name }} <b>{{ n }}</b></a>{% endfor %}
+</nav>
+{% endfor %}
+{% macro quick(label, href, on) -%}<a class="pill-btn {{ 'on' if on }}" href="{{ href }}">{{ label }}</a>{%- endmacro %}
+<div class="quick-filters">
+  {{ quick('All', '/jobs', not (f.status or f.min_score or f.arrangement or f.q or f.pay or f.safe or f.place)) }}
+  {{ quick('New', '/jobs?status=new', f.status == 'new') }}
+  {{ quick('Worth applying', '/jobs?status=new&min_score=' ~ prefs.apply_bar ~ '&safe=1', f.status == 'new' and f.safe and f.min_score == prefs.apply_bar|string) }}
+  {{ quick('Pays my minimum', '/jobs?pay=min', f.pay == 'min' and not f.status) }}
+  {{ quick('Remote', '/jobs?arrangement=remote', f.arrangement == 'remote' and not f.status) }}
+  {{ quick('Saved', '/jobs?status=Shortlisted', f.status == 'Shortlisted') }}
+  {% if hidden %}{{ quick('Not for me (' ~ hidden ~ ')', '/jobs?status=Not+Interested', f.status == 'Not Interested') }}{% endif %}
+</div>
+<details class="panel filters-panel" {{ 'open' if f.link or (f.sort and f.sort != 'score') }}>
+  <summary><b>More filters</b> <span class="small muted">status, score, pay, work arrangement, warnings, sort</span></summary>
+  <form class="filters" method="get" style="margin-top:8px">
+    <div><label>Search</label><input name="q" value="{{ f.q }}" placeholder="title, company, city"></div>
+    <div><label>Status</label><select name="status"><option value="">Any (hides Not for me)</option>
+      <option value="new" {{ 'selected' if f.status == 'new' }}>New</option>
+      {% for s in statuses if s not in ('Discovered', 'Verified') %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ s|label }}</option>{% endfor %}</select></div>
+    <div><label>Match score</label><select name="min_score"><option value="">Any</option>
+      {% for v in ([45, 60, 75] if prefs.apply_bar in [45, 60, 75] else [45, 60, 75, prefs.apply_bar])|sort %}<option value="{{ v }}" {{ 'selected' if f.min_score == v|string }}>{{ v }} or more{{ ' (your bar)' if v == prefs.apply_bar }}</option>{% endfor %}</select></div>
+    <div><label>Pay</label><select name="pay"><option value="">Any</option>
+      <option value="stated" {{ 'selected' if f.pay == 'stated' }}>Pay is stated</option>
+      <option value="min" {{ 'selected' if f.pay == 'min' }}>Reaches my minimum</option></select></div>
+    <div><label>Warnings</label><select name="safe"><option value="">Show all</option>
+      <option value="1" {{ 'selected' if f.safe }}>Hide scams, closed links, notice-period clashes</option></select></div>
+    <div><label>Work arrangement</label><select name="arrangement"><option value="">Any</option>
+      {% for a in ['remote', 'hybrid', 'onsite', 'unknown'] %}<option value="{{ a }}" {{ 'selected' if f.arrangement == a }}>{{ 'not stated' if a == 'unknown' else a|capitalize }}</option>{% endfor %}</select></div>
+    <div><label>Job link</label><select name="link"><option value="">Any</option>
+      {% for a, t in [('active', 'still live'), ('unchecked', 'not checked'), ('unverifiable', "couldn't check"), ('expired', 'closed')] %}<option value="{{ a }}" {{ 'selected' if f.link == a }}>{{ t }}</option>{% endfor %}</select></div>
+    <div><label>Sort by</label><select name="sort">
+      {% for k, v in [('score', 'Match score'), ('posted', 'Newest posting'), ('added', 'Recently added'), ('salary', 'Salary'), ('company', 'Company')] %}
+      <option value="{{ k }}" {{ 'selected' if f.sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+    <div><button>Show jobs</button></div>
+  </form>
+  <form method="post" action="/settings" class="actions small" style="margin-top:12px">
+    <input type="hidden" name="back" value="{{ back }}">
+    <span>Your apply bar: suggest applying only to jobs scoring</span>
+    <input name="apply_bar" type="number" min="0" max="100" value="{{ prefs.apply_bar }}" style="width:5em" aria-label="Apply bar">
+    <span>or more.</span><button class="secondary">Save</button>
+  </form>
+</details>
+<p class="small muted desktop-only kb-hint">Keys: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>a</kbd> review or apply ·
+  <kbd>s</kbd> save · <kbd>x</kbd> not for me · <kbd>?</kbd> help</p>
+<div class="split">
+<div class="job-list">
+  {% for j in jobs[:shown] %}
+  {% if loop.index0 == shown - 30 and shown > 30 %}<span id="job-more"></span>{% endif %}
+  {{ job_card(j, back, reasons, places[j.id]) }}
+  {% else %}
+  <div class="panel empty">No jobs here. <a href="/jobs">Show all jobs</a> or <a href="/discovery">find new ones</a>.</div>
+  {% endfor %}
+  {% if jobs|length > shown %}<a class="btn secondary more-jobs" href="{{ more_href }}">Show {{ [30, jobs|length - shown]|min }} more of {{ jobs|length - shown }}</a>{% endif %}
+</div>
+<aside class="job-pane" aria-label="The job" hidden>
+  <div class="pane-bar"><a class="btn ghost small-btn pane-full" href="#" target="_top">Open full page ↗</a>
+    <button type="button" class="ghost small-btn pane-close" aria-label="Close">✕</button></div>
+  <iframe name="job-pane" title="The job"></iframe>
+</aside>
+</div>
+{{ pass_dialog(back, reasons) }}
+<script src="/static/jobs.js?v={{ asset_v }}" defer></script>
+{% endblock %}

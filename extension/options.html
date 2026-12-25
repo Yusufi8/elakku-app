@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Elakku extension settings</title>
+  <link rel="stylesheet" href="popup.css">
+  <style>body { width: auto; max-width: 520px; margin: 24px auto; } input { width: 100%; box-sizing: border-box; padding: 8px; margin: 4px 0 12px; border-radius: 8px; border: 1px solid #c9ced8; font: inherit; }</style>
+</head>
+<body>
+  <h2>Elakku extension</h2>
+  <label>Where your Elakku runs</label>
+  <input id="server" placeholder="http://127.0.0.1:8000">
+  <p class="muted small">On this laptop: <code>http://127.0.0.1:8000</code>. Online: your Elakku address, e.g. <code>https://jobs.example.com</code>.</p>
+  <label>Extension key <span class="muted small">(online only)</span></label>
+  <input id="key" type="password" placeholder="jp_…" autocomplete="off">
+  <p class="muted small">Create it in your online account: Account and privacy → Browser extension. Leave empty for Elakku on this laptop.</p>
+  <button id="save">Save and test</button>
+  <p id="msg"></p>
+  <script src="options.js"></script>
+</body>
+</html>

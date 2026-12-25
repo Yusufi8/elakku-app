@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set trail = [("/tools", "Apply tools")] %}
+{% block title %}Saved answers · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Saved answers</h1>
+<p class="muted">Your answers to application-form questions. When you press Next or Submit on a form, the browser
+  extension keeps what you typed or chose yourself; the next form asking the same question (in the same or close
+  words) is filled with it, outlined in blue for you to check. Questions about gender, health, age, ID numbers,
+  passwords, consents and your profile details are never kept. An answer about one employer ("Why Acme?") is used
+  only on that employer's forms.</p>
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+
+{% if rows %}
+<div class="panel">
+  {% for r in rows %}
+  <form method="post" action="/answers/{{ r.id }}" class="answer-row">
+    <div><b>{{ r.question }}</b>
+      <span class="small muted">{% if r.company %}· only for {{ r.company }} {% endif %}· used {{ r.uses }} time{{ 's' if r.uses != 1 }} · {{ r.updated_at.strftime('%d %b') }}</span></div>
+    <textarea name="answer" rows="{{ 2 if r.answer|length > 80 else 1 }}" aria-label="Answer to: {{ r.question }}">{{ r.answer }}</textarea>
+    <div class="answer-actions"><button>Save</button> <button name="delete" value="1" class="secondary">Remove</button></div>
+  </form>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel"><p class="muted">None yet. They're kept as you fill forms with the browser extension, or add one here.</p></div>
+{% endif %}
+
+<h2>Add an answer</h2>
+<form method="post" action="/answers" class="panel">
+  <label>Question, as forms ask it</label><input name="question" required placeholder="Which Odoo versions have you worked with?">
+  <label>Your answer</label><textarea name="answer" rows="2" required></textarea>
+  <label>Only for this employer <span class="muted">(optional; empty means every form)</span></label><input name="company">
+  <p><button>Save answer</button></p>
+</form>
+{% endblock %}

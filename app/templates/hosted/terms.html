@@ -1,0 +1,23 @@
+{% extends "page.html" %}
+{% block title %}Terms · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel prose">
+<h1>Terms of use</h1>
+<ul>
+  <li><b>Early version, invite only.</b> {{ app_name }} is offered free during this test period, as it is, without guarantees.
+    Things may change or break; download your data now and then.</li>
+  <li><b>Be truthful.</b> Use {{ app_name }} only with true information about yourself. It is built never to invent experience,
+    skills or numbers; don't add any either.</li>
+  <li><b>You apply yourself.</b> {{ app_name }} prepares CVs and drafts. You decide what to send, and you're responsible for it.</li>
+  <li><b>Fair use.</b> One account per person. Don't try to reach other people's data, overload the service or use it to scrape sites.</li>
+  <li><b>Job information</b> comes from public postings and the emails you forward. We can't promise it's accurate, current or genuine;
+    {{ app_name }} flags warning signs, but check before you share personal documents or pay anything (never pay to get a job).</li>
+  <li><b>Plans.</b> Every feature is free; free accounts have a monthly allowance of AI requests. A Pro pass raises it for a
+    fixed number of days, is paid once and never renews by itself. Full refund within {{ refund_days }} days: see
+    <a href="/refunds">refunds</a>{% if billing_on %} and <a href="/pricing">pricing</a>{% endif %}.</li>
+  <li><b>Ending.</b> You can delete your account at any time. We may close accounts that break these terms, after telling you when possible.</li>
+  <li><b>Contact:</b> {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}the contact given with your invite{% endif %}.</li>
+</ul>
+<p class="small muted">See also the <a href="/privacy">privacy notice</a>.</p>
+</div>
+{% endblock %}

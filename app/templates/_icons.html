@@ -1,0 +1,24 @@
+{# Line icons (24px grid, drawn with currentColor) so they match light and dark themes. #}
+{% set PATHS = {
+  'today': 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  'jobs': 'M4 7h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18',
+  'board': 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z',
+  'profile': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  'more': 'M5 12h.01M12 12h.01M19 12h.01',
+  'search': 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  'plus': 'M12 5v14M5 12h14',
+  'insights': 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  'link': 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  'cv': 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6',
+  'pen': 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  'radar': 'M12 12l6-6M12 21a9 9 0 1 1 9-9M12 17a5 5 0 1 1 5-5',
+  'phone': 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  'logout': 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
+  'back': 'M15 6l-6 6 6 6',
+  'offer': 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01',
+  'send': 'M21 3L10 14M21 3l-7 18-4-7-7-4z',
+  'swipe': 'M9 4h10a1 1 0 0 1 1 1v13M5 7h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z',
+} %}
+{% macro icon(name, size=22) -%}
+<svg class="i" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ 2.6 if name == 'more' else 1.8 }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ PATHS[name] }}"/></svg>
+{%- endmacro %}

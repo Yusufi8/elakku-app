@@ -1,0 +1,18 @@
+{% extends "page.html" %}
+{% block title %}Updated privacy notice · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>We've updated our privacy notice</h1>
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  <p class="small">What changed (version {{ privacy_version }}):</p>
+  <ul class="small">{% for c in changes %}<li>{{ c }}</li>{% endfor %}</ul>
+  <p class="small">Read the full <a href="/privacy" target="_blank">privacy notice</a> and <a href="/terms" target="_blank">terms</a>.</p>
+  <form method="post" action="/consent">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="check"><input type="checkbox" name="agree" value="1" required><span>I agree to the updated privacy notice and terms.</span></label>
+    <div class="actions"><button>Continue</button></div>
+  </form>
+  <p class="small muted">Don't agree? You can <a href="/account/export">download your data</a> and
+    <a href="/account#delete">delete your account</a>; nothing changes until you choose.</p>
+</div>
+{% endblock %}

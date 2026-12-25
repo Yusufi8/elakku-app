@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Interview stories · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Interview stories</h1>
+  <p>Most interviews ask the same few questions. Keep one true story for each, in your own words: what was going on,
+    your task, what you did, how it ended. In Telegram, say <b>practice</b> to answer them one at a time.</p>
+</div></div>
+{% if msg %}<div class="notice good" role="status">{{ msg }}</div>{% endif %}
+
+{% if due %}
+<h2 id="debriefs">After your interview</h2>
+{% for job in due %}
+<form method="post" action="/stories/debrief/{{ job.id }}" class="panel story">
+  <p><b>{{ job.title }}</b> · {{ job.company }} <span class="small muted">{{ job.interview_dates }}</span></p>
+  {% for key, q in debrief %}
+  <label for="d{{ job.id }}{{ key }}">{{ q }}</label>
+  <textarea id="d{{ job.id }}{{ key }}" name="{{ key }}" rows="{{ 3 if key == 'asked' else 2 }}"></textarea>
+  {% endfor %}
+  <div class="actions"><button>Save the debrief</button>
+    <button class="secondary" name="action" value="skip" formnovalidate>Not this one</button></div>
+</form>
+{% endfor %}
+{% endif %}
+
+{% if upcoming %}
+<div class="notice" role="status">Next interview: <b>{{ upcoming[0].company }}</b>{% if upcoming[0].interview_dates %},
+  {{ upcoming[0].interview_dates }}{% endif %}. <a href="/jobs/{{ upcoming[0].id }}/prep">Prepare for it</a>; practice in
+  Telegram starts with its questions.</div>
+{% endif %}
+
+<h2 id="bank">Your stories</h2>
+{% for r in rows %}
+<form method="post" action="/stories" class="panel story">
+  <input type="hidden" name="key" value="{{ r.key }}">
+  <p><b>{{ r.question }}</b>{% if r.asked_at %} <span class="chip">asked at {{ r.asked_at }}</span>{% endif %}
+    {% if r.story %}<span class="small muted">· saved {{ r.story.updated }}</span>{% endif %}</p>
+  {% if r.line and not r.story %}
+  <p class="small muted">A line of yours that fits ({{ r.line.where }}): <i>{{ r.line.text }}</i></p>
+  <input type="hidden" name="line" value="{{ r.line.text }}">
+  {% endif %}
+  <textarea name="text" rows="{{ 5 if r.story else 3 }}" aria-label="Your story for: {{ r.question }}"
+    placeholder="What was going on → your task → what you did → the result (a number if you have one)">{{ r.story.text if r.story else '' }}</textarea>
+  <div class="actions"><button class="{{ 'secondary' if r.story }}">Save</button></div>
+</form>
+{% endfor %}
+
+{% if done %}
+<h2>Past debriefs</h2>
+{% for job, d in done %}
+<div class="panel story">
+  <p><b>{{ job.title if job else 'A job no longer in ' ~ app_name }}</b> · {{ d.company }} <span class="small muted">{{ d.on }}</span></p>
+  {% for key, q in debrief %}{% if d[key] %}
+  <p class="small"><b>{{ q.split('?')[0] }}?</b><br>{{ d[key]|replace('\n', '; ') }}</p>
+  {% endif %}{% endfor %}
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

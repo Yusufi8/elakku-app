@@ -1,0 +1,21 @@
+{
+  "name": "Your Name",
+  "current_designation": "Your current job title",
+  "contact": {"email": "", "phone": "", "location": "City, Country", "github": "", "linkedin": "", "portfolio": ""},
+  "employment": [
+    {"company": "Current Company", "title": "Your Title", "start": "2026-01", "end": null, "highlights": []}
+  ],
+  "education": [],
+  "projects": [],
+  "skills": {"technical": [], "functional": [], "partial": []},
+  "languages": [],
+  "exclusions": [],
+  "review_flags": [],
+  "preferences": {
+    "salary_min_inr_annual": 0,
+    "salary_target_inr_annual": 0,
+    "home_city": "",
+    "location_priority": [],
+    "target_roles": []
+  }
+}

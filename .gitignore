@@ -1,0 +1,44 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Personal data: never commit these
+.env
+.env.*
+!.env.example
+data/
+logs/
+output/
+# CVs, profiles and application notes, wherever they end up
+*.pdf
+*.docx
+cv.md
+master_profile.json
+applications.md
+secrets.json
+auth.json
+
+# Local tooling
+.claude/
+*.log
+*.db
+
+# Online version data (accounts, workspaces, backups)
+hosted-data/
+deploy/.env
+deploy/.deployed
+deploy/rclone/rclone.conf
+
+# Written by deploy/netlify/build.sh on Netlify
+deploy/netlify/site/_redirects
+deploy/netlify/site/start.html
+node_modules/
+staging/
+
+# The double-click launchers keep their own Python tools here (install/)
+.elakku-tools/
+
+# Personal words the public export must never contain (scripts/public_export.py); private
+scripts/.private-markers

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Insights · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Insights</h1>
+<div class="stats">
+  <div class="stat"><b>{{ data.total_jobs }}</b><span>Jobs in {{ app_name }}</span></div>
+  <div class="stat"><b>{{ data.applied }}</b><span>Applied</span></div>
+  <div class="stat"><b>{{ data.avg_score_applied if data.avg_score_applied is not none else '–' }}</b><span>Average score of jobs applied to</span></div>
+</div>
+{% set fn = data.funnel %}
+<h2>How far your applications get</h2>
+<div class="panel funnel-bars">
+  {% set top = fn.steps|map(attribute='n')|max or 1 %}
+  {% for st in fn.steps %}
+  <div class="row"><span>{{ st.step }}</span><div class="bar"><i style="width: {{ (100 * st.n / top)|round }}%"></i></div>
+    <span class="small"><b>{{ st.n }}</b>{% if st.rate is not none %} · {{ st.rate }}%{% endif %}</span></div>
+  {% endfor %}
+  <div class="small muted">Each % is the share of the step above. {% if fn.days_to_reply is not none %}Replies usually came {{ fn.days_to_reply }} days after applying.{% endif %}
+    {% if fn.steps[1].n and fn.steps[2].rate is not none and fn.steps[2].rate < 10 and fn.steps[1].n >= 10 %}Few replies so far: try fewer, better-matched jobs and a follow-up after a week.{% endif %}</div>
+</div>
+{% set sb = data.bar %}
+<h2>Your score bar</h2>
+<div class="panel bar-advice">
+  {% if sb.need %}
+  <p>Jobs scoring {{ current_bar }} or more are put forward now. Once {{ sb.need }} more application{{ 's' if sb.need != 1 }}
+    {{ 'have' if sb.need != 1 else 'has' }} an outcome (a reply, a rejection or three weeks of silence), {{ app_name }}
+    suggests a bar from your own results. {{ sb.have }} so far.</p>
+  {% elif sb.bar is none %}
+  <p>Jobs that scored lower got replies about as often as higher ones ({{ sb.have }} outcomes), so the score isn't what
+    decides for you yet. Keep the bar at {{ current_bar }}.</p>
+  {% elif sb.change %}
+  <p>From {{ sb.have }} outcomes: jobs scoring {{ sb.bar }}+ got a reply {{ sb.above }}% of the time, jobs under {{ sb.bar }}
+    {{ sb.below }}%. Your bar is {{ current_bar }}.</p>
+  <form method="post" action="/settings"><input type="hidden" name="apply_bar" value="{{ sb.bar }}">
+    <input type="hidden" name="back" value="/insights"><button>Use {{ sb.bar }} as my bar</button></form>
+  {% else %}
+  <p>Your bar of {{ current_bar }} matches your results: {{ sb.above }}% replies at {{ sb.bar }}+, {{ sb.below }}% under it.</p>
+  {% endif %}
+</div>
+{% macro table(title, rows, note="") %}
+<h2>{{ title }}</h2>
+{% if note %}<p class="small muted">{{ note }}</p>{% endif %}
+<div class="table-wrap"><table class="results">
+  <tr><th></th><th>Applied</th><th>Replied</th><th>Interview</th><th>Rejected</th><th>Waiting</th><th>Reply rate</th></tr>
+  {% for name, r in rows.items() %}
+  <tr><td>{{ name }}</td><td>{{ r.applied }}</td><td>{{ r.positive }}</td><td>{{ r.interview }}</td><td>{{ r.rejected }}</td><td>{{ r.waiting }}</td><td>{{ r.positive_rate }}%</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No applications recorded yet. Use "I've applied" on a job page.</td></tr>
+  {% endfor %}
+</table></div>
+{% endmacro %}
+{{ table("By match score", data.by_score) }}
+{{ table("By how soon you applied", data.by_age, "Days from the posting date (or when " ~ app_name ~ " found the job) to your application.") }}
+{{ table("By how you applied", data.by_channel) }}
+{{ table("By country", data.by_country) }}
+{{ table("By base CV", data.by_cv) }}
+{{ table("By CV length", data.by_pages, "Which CV went: the 1-page or the full one. Recorded when " ~ app_name ~ " sends it or you send the email.") }}
+{{ table("By where the job was found", data.by_source) }}
+<h2>Jobs by status</h2>
+<div class="panel small">{% for s, n in data.by_status.items() %}<span class="chip">{{ s|label }}: {{ n }}</span>{% endfor %}</div>
+<p class="small muted">Replied means the job is now at Recruiter Contacted, Interview or Offer; Interview counts every job
+  that reached an interview, even if it ended later. With a few applications in each row
+  these numbers start to show which channel and CV type work best for you.</p>
+{% endblock %}

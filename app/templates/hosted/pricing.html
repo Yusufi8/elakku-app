@@ -1,0 +1,39 @@
+{% extends "page.html" %}
+{% block title %}Pricing · {{ app_name }}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block content %}
+<h1>Pricing</h1>
+<p class="muted">Every feature is free. Pro only raises how many AI requests you can make, because the AI is the one part
+  that costs us real server time.</p>
+<div class="offer-grid">
+  <div class="panel">
+    <h2 style="margin-top:0">Free</h2>
+    <p><b>₹0</b>, always</p>
+    <ul class="small">
+      <li>Job search, scores and warnings, unlimited</li>
+      <li>Tailored CVs, cover letters and application answers, unlimited</li>
+      <li>Applications board, reminders, offers and take-home pay</li>
+      <li>Browser extension, Telegram, calendar</li>
+      <li>{% if billing_on %}{{ free_ai }}{% else %}Unlimited{% endif %} AI requests a month (CV wording suggestions, interview questions)</li>
+    </ul>
+  </div>
+  {% for key, p in plans.items() %}
+  <div class="panel">
+    <h2 style="margin-top:0">{{ p.label }}</h2>
+    <p><b>{{ rupees(p.amount) }}</b> once, for {{ p.days }} days</p>
+    <ul class="small">
+      <li>Everything in Free</li>
+      <li>{{ pro_ai }} AI requests a month</li>
+      <li><b>Doesn't renew by itself.</b> No subscription to cancel: buy another pass only if you want one.</li>
+      <li>Full refund within {{ refund_days }} days, from your account page, no questions.</li>
+    </ul>
+    {% if billing_on %}
+      {% if user %}<form method="post" action="/billing/order"><input type="hidden" name="plan" value="{{ key }}"><button>Get {{ p.label }}</button></form>
+      {% else %}<a class="btn secondary" href="/login?next=/account%23plan">Sign in to buy</a>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="small muted">Prices include all charges shown at checkout. Payments are handled by Razorpay (UPI, cards, net banking,
+  wallets); we never see your card or bank details. See the <a href="/refunds">refund policy</a>.</p>
+{% endblock %}

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  {% block head %}{% endblock %}
+  <meta name="theme-color" content="#2f5bd3">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  {# The font loads after the page shows (system font until then): a slow network never holds the page up. #}
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+  <script src="/static/app.js?v={{ asset_v }}" defer></script>
+  <script>
+    if (window.top !== window) document.documentElement.classList.add("in-frame");
+    try { const t = localStorage.getItem("elakku.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the page</a>
+{% from "_icons.html" import icon %}
+{% set path = request.url.path %}
+{% set section = 'today' if path == '/' else ('approve' if path == '/approve' or path.startswith('/ready') or (path.startswith('/jobs/') and path.endswith('/approve')) else
+   ('applications' if path.startswith('/tracker') else ('jobs' if path.startswith('/swipe') or (path.startswith('/jobs') and path != '/jobs/new') else 'more'))) %}
+{% macro nav(href, label, ico, tab='') -%}
+  <a href="{{ href }}" class="{{ 'active' if (tab and section == tab) or (not tab and (path == href or path.startswith(href ~ '/'))) }}">{{ icon(ico, 18) }}{{ label }}
+    {%- if href == '/approve' and waiting_n %} <b class="count">{{ waiting_n }}</b>{% endif %}</a>
+{%- endmacro %}
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="logo">{{ app_name[:1] }}</span>{{ app_name }}</a>
+    <nav>
+      <div class="nav-group">
+        {{ nav('/', 'Today', 'today', 'today') }}
+        {{ nav('/swipe', 'Jobs', 'jobs', 'jobs') }}
+        {{ nav('/approve', 'Approve', 'send', 'approve') }}
+        {{ nav('/tracker', 'Applications', 'board', 'applications') }}
+      </div>
+      <div class="nav-group"><div class="nav-title">Find</div>
+        {{ nav('/discovery', 'Job search', 'radar') }}
+        {{ nav('/jobs/new', 'Add a job', 'plus') }}
+        {{ nav('/pitch', 'Pitch a company', 'send') }}
+      </div>
+      <div class="nav-group"><div class="nav-title">Results</div>
+        {{ nav('/insights', 'Insights', 'insights') }}
+        {{ nav('/offers', 'Offers', 'offer') }}
+      </div>
+      <div class="nav-group"><div class="nav-title">You</div>
+        {{ nav('/profile', 'My profile', 'profile') }}
+        {{ nav('/resumes', 'CVs', 'cv') }}
+        {{ nav('/stories', 'Interview stories', 'pen') }}
+      </div>
+      <div class="nav-group"><div class="nav-title">Settings</div>
+        {{ nav('/connections', 'Connections', 'link') }}
+        {{ nav('/tools', 'Apply tools', 'pen') }}
+      </div>
+    </nav>
+    <div class="sidebar-foot small muted"><div class="theme-switch" role="group" aria-label="Colours"><button type="button" data-theme-set="light">☀️ Light</button><button type="button" data-theme-set="dark">🌙 Dark</button><button type="button" data-theme-set="">Auto</button></div>
+      {% if hosted %}{{ account }}<br><a href="/account">Account and privacy</a>{% else %}Runs on your laptop.{% endif %} Nothing is sent or submitted without your OK.
+      {% if remote %}<form method="post" action="/logout" style="margin-top:6px"><button class="ghost">Sign out</button></form>{% endif %}</div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <a class="brand mobile-only" href="/" aria-label="{{ app_name }}, Today"><span class="logo">{{ app_name[:1] }}</span></a>
+      <form action="/jobs" method="get" class="search">{{ icon('search', 18) }}<input name="q" type="search" placeholder="Search jobs, companies, cities" aria-label="Search jobs"></form>
+      <a class="btn add" href="/jobs/new" aria-label="Add a job">{{ icon('plus', 18) }}<span>Add job</span></a>
+    </header>
+    <main id="main" tabindex="-1">
+    {% if trail %}
+    <nav class="crumbs{{ ' mobile-only' if trail_phone_only }}" aria-label="You are here">
+      {% for href, label in trail %}<a href="{{ href }}"{{ ' class=up' if loop.last }}>{{ label|truncate(48) }}</a>{% if not loop.last %}<span class="sep">›</span>{% endif %}{% endfor %}
+    </nav>
+    {% endif %}
+    {% if helper and not hosted %}
+    <div class="notice helper-note" role="status"><span>This laptop helps your <b>online {{ app_name }}</b>: your job list, approvals and
+      Telegram are there, and this laptop fills its forms.</span> <a class="btn small-btn" href="{{ helper.url }}">Open it</a>
+      {% if not helper.copied %}<form method="post" action="/connections/online/copy" class="inline"><button class="secondary small-btn">Copy this laptop's jobs there</button></form>{% endif %}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<nav class="tabbar" aria-label="Main">
+  <a href="/" class="{{ 'active' if section == 'today' }}">{{ icon('today') }}<span>Today</span></a>
+  <a href="/swipe" class="{{ 'active' if section == 'jobs' }}">{{ icon('jobs') }}<span>Jobs</span></a>
+  <a href="/approve" class="{{ 'active' if section == 'approve' }}">{{ icon('send') }}<span>Approve</span>{% if waiting_n %}<b class="count">{{ waiting_n }}</b>{% endif %}</a>
+  <a href="/tracker" class="{{ 'active' if section == 'applications' }}">{{ icon('board') }}<span>Applications</span></a>
+  <a href="/more" class="{{ 'active' if section == 'more' }}">{{ icon('more') }}<span>More</span></a>
+</nav>
+</body>
+</html>

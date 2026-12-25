@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icons/icon-32.png" alt=""><b>Elakku</b><a href="options.html" target="_blank" id="opts">Settings</a></header>
+  <p id="status" class="muted">Connecting…</p>
+  <button id="save">Save this job</button>
+  <button id="fill" class="secondary">Fill this application form</button>
+  <button id="attach" class="secondary" hidden>Attach my CV</button>
+  <button id="queue" class="secondary">Apply queue</button>
+  <div id="result"></div>
+  <p class="muted small">Elakku fills empty boxes only; this button never presses Submit (only the Apply queue can, when you turn Submit for me on in Elakku). Check everything before you send it; when you submit a saved job's form, Elakku records the application.</p>
+  <script src="page.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

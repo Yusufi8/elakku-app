@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% set trail = [("/jobs", "Jobs")] %}
+{% block title %}Add job · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Add a job</h1>
+{% if note %}<div class="notice good">{{ note }}</div>{% endif %}
+
+{% if not f %}
+<div class="grid2">
+  <form class="panel" method="post" action="/capture">
+    <b>Fastest: paste the job link</b>
+    <p class="small muted">Works for company career pages and most job sites that allow it. For LinkedIn, Naukri and Indeed,
+      use the <a href="/tools">capture button</a> while you look at the job instead.</p>
+    <input name="url" type="url" placeholder="https://company.com/careers/12345" required>
+    <div class="actions"><button>Fill from link</button></div>
+  </form>
+  <div class="panel small">
+    <b>From a phone app (Naukri, LinkedIn, Indeed)?</b>
+    <p class="muted">Share the job to yourself (email or WhatsApp), open it on {{ 'a computer' if hosted else 'this laptop' }}, then click the capture button.
+      Or paste the description below.</p>
+  </div>
+</div>
+{% endif %}
+
+<form class="panel" method="post" action="/jobs/new">
+  <div class="grid2">
+    <div><label>Job title *</label><input name="title" required value="{{ f.title or '' }}"></div>
+    <div><label>Company *</label><input name="company" required value="{{ f.company or '' }}"></div>
+    <div><label>Location (city, country)</label><input name="location" placeholder="Chennai, India" value="{{ f.location or '' }}"></div>
+    <div><label>Work arrangement</label><select name="work_arrangement">
+      <option value="unknown">Not stated / read from description</option>
+      <option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></div>
+    <div><label>Date posted (only if the posting shows it)</label><input type="date" name="posted_date"></div>
+    <div><label>Source</label><input name="source" value="{{ f.source or 'manual' }}"></div>
+    <div><label>Original job URL</label><input name="job_url" type="url" placeholder="https://" value="{{ f.job_url or '' }}"></div>
+    <div><label>Application URL (if different)</label><input name="apply_url" type="url" placeholder="https://"></div>
+  </div>
+  <label>Full job description</label>
+  <textarea name="description" style="min-height: 320px" placeholder="Paste everything: responsibilities, requirements, nice-to-haves, salary, location…">{{ f.description or '' }}</textarea>
+  <div class="actions"><button>Add and score</button><span class="muted small">Duplicates (same link, or same company and title) are detected and not added twice.</span></div>
+</form>
+{% endblock %}

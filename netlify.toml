@@ -1,0 +1,16 @@
+# Netlify only serves static files, so it can't run Elakku (a Python server) itself. This makes a Netlify site
+# the front door instead: to Elakku on Render's free plan (deploy/render/README.md), or to a server that's
+# always on (deploy/netlify/README.md).
+#
+# The base directory keeps Netlify away from requirements.txt, so it doesn't try to install the Python app.
+[build]
+  base = "deploy/netlify"
+  publish = "site"
+  command = "sh build.sh"
+
+# Where this site sends people. Set here so a push to GitHub is all a deploy needs; with neither line, the site
+# shows the setup page.
+#   ELAKKU_RENDER_URL: Elakku on Render, which sleeps when unused: a "Starting Elakku…" page wakes it first
+#   ELAKKU_SERVER_URL: a server that's always on: every request is forwarded to it
+[build.environment]
+  # ELAKKU_RENDER_URL = "https://your-elakku.onrender.com"

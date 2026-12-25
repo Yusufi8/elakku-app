@@ -1,0 +1,72 @@
+{% extends "page.html" %}
+{% block title %}Privacy · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel prose">
+<h1>Privacy notice</h1>
+<p class="small muted">Plain-language summary of how {{ app_name }} handles your personal data. Version {{ privacy_version }}.</p>
+
+<h2>Who is responsible</h2>
+<p>{{ operator }} runs this service and decides how your data is used.
+  Questions, requests and complaints: {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}the contact given to you with your invite{% endif %}.
+  We aim to reply within 7 days.</p>
+
+<h2>What we store, and why</h2>
+<ul>
+  <li><b>Your account:</b> name, email, a scrambled (hashed) form of your password, when you joined and when you agreed to this notice. To let you sign in.</li>
+  <li><b>What you enter or upload:</b> your CV and profile (work history, education, skills, contact details, salary expectations), jobs you save, notes, application history and offers. To find and score jobs, build your CVs and letters, and track your applications.</li>
+  <li><b>Job emails you forward to us</b> (if you choose to): the sender, subject, date and a short snippet, plus the jobs found in them. To add jobs and suggest status updates.</li>
+  <li><b>Gmail, if you connect it</b> (your choice): your Gmail address and a Google app password you create for us. With it the
+    server opens your mailbox <b>read-only</b>, once a day and when you press Sync, and reads only emails from job platforms
+    and about applications from the last few weeks. It keeps the same few details as for forwarded emails, never the full
+    email, and never marks, moves, deletes or sends anything. The app password is stored encrypted in your account's own
+    folder, is left out of your data download, and is deleted when you disconnect or delete your account. You can also cancel
+    it at any time at myaccount.google.com/apppasswords.</li>
+  <li><b>Payments</b> (only if you buy a Pro pass): the Razorpay order and payment ids, the amount, the date and the
+    status, to give you Pro, handle refunds and keep the records tax rules require. Razorpay processes the payment itself;
+    we never receive your card, UPI or bank details. Payment records are kept even after you delete your account, without
+    your name or email.</li>
+  <li><b>Questions and requests</b> you send us from your account page, and our answers.</li>
+  <li><b>Technical logs:</b> sign-in attempts and errors, in small log files that are overwritten as they fill. To keep the service secure and working.</li>
+</ul>
+<p>We use your data only for these purposes. We don't sell it, share it for advertising, or use it to train AI models.</p>
+
+<h2>Where it is kept and who sees it</h2>
+<ul>
+  <li>On our server{% if region %} ({{ region }}){% endif %}, in a workspace that belongs to your account only. Other users can't see it.</li>
+  <li>AI features (CV wording suggestions, interview questions) run on our own server. Your data isn't sent to an outside AI company.</li>
+  <li>When we look for jobs, we read public job sites and company career pages. We don't send them your details.</li>
+  <li>Service providers who process data for us: the server host{% if region %} ({{ region }}){% endif %}, Cloudflare (only if you
+    forward job emails), Google (only if you connect Gmail), Telegram (only if you connect it), Meta's WhatsApp Business Platform
+    (your number and messages, only if you connect WhatsApp) and Razorpay (only if you pay).</li>
+  <li>Only you decide where your CV goes: {{ app_name }} never applies or sends anything for you.</li>
+  <li>The server's administrator can technically reach stored files to run backups and fix problems, and does so only when needed.</li>
+</ul>
+
+<h2>How long we keep it</h2>
+<p>As long as you have an account. When you delete your account, your data is deleted immediately from the live service,
+  and from backups within 7 days.</p>
+
+<h2>Your rights</h2>
+<ul>
+  <li><b>See and download</b> everything we hold about you: <a href="/account">Account → Download my data</a>.</li>
+  <li><b>Correct</b> it: edit your profile and jobs at any time.</li>
+  <li><b>Delete</b> it: <a href="/account#delete">Account → Delete my account</a>.</li>
+  <li><b>Withdraw consent</b>: deleting your account withdraws it; stopping email forwarding, or disconnecting Gmail, stops that part.</li>
+  <li><b>Ask, correct or complain</b>: use <a href="/account#data-requests">Account → Ask about your data</a> or write to us first. If you're in India and not satisfied, you can complain to the Data Protection Board of India.</li>
+  <li><b>Nominate</b> someone to act for you if you die or can't act yourself: tell us by email.</li>
+</ul>
+
+<h2>Security</h2>
+<p>Connections are encrypted (HTTPS). Passwords are stored only as salted hashes. Each account's data lives in its own
+  workspace. If a breach affects your data, we will tell you and the authorities as the law requires, with what happened and what to do.</p>
+
+<h2>Cookies</h2>
+<p>One cookie that keeps you signed in. No advertising or tracking cookies, and no analytics.</p>
+
+<h2>Children</h2>
+<p>{{ app_name }} is for people aged 18 or over.</p>
+
+<h2>Changes</h2>
+<p>If this notice changes in a way that matters, we tell you when you next sign in and ask you to agree again before you continue.</p>
+</div>
+{% endblock %}

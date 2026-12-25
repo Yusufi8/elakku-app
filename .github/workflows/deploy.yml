@@ -1,0 +1,39 @@
+name: Deploy
+# After the tests pass on main, update the server: pull the new code and rebuild.
+# Needs three repository secrets (Settings -> Secrets and variables -> Actions):
+#   DEPLOY_HOST  the server's IP or name     DEPLOY_USER  e.g. ubuntu
+#   DEPLOY_KEY   a private SSH key whose public half is in the server's ~/.ssh/authorized_keys
+# Optional: DEPLOY_KNOWN_HOSTS (output of `ssh-keyscan <server>` run once from your laptop) pins the server's key.
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    concurrency: deploy
+    steps:
+      - name: Check the secrets are set
+        id: check
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -n "$HOST" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No server yet: add the DEPLOY_HOST, DEPLOY_USER and DEPLOY_KEY secrets to deploy automatically."; fi
+      - name: Update the server
+        if: steps.check.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          if [ -n "$KNOWN" ]; then printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts; else ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null; fi
+          ssh -i ~/.ssh/deploy "$USER@$HOST" \
+            'set -e; (cd ~/elakku 2>/dev/null || cd ~/jobpilot) && git pull --ff-only && cd deploy && docker compose up -d --build && docker image prune -f'

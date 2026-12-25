@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% set trail = [("/profile", "Profile")] %}
+{% block title %}Numbers in your CV · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Numbers in your CV</h1>
+    <p>Recruiters look for numbers first: people trained, requests handled, time saved. Answer each line once with a
+      real figure (roughly is fine), or skip it. Elakku never makes one up.</p>
+  </div>
+  <div class="rd-meta"><span class="chip">{{ have }} of {{ total }} lines have a number</span></div>
+</div>
+{% if msg %}<div class="notice good" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+
+{% if todo %}
+{% set it = todo[0] %}
+<form method="post" action="/profile/numbers" class="panel num-card" id="next">
+  <input type="hidden" name="job" value="{{ it.job }}"><input type="hidden" name="h" value="{{ it.h }}">
+  <p class="small muted">{{ it.company }} · {{ todo|length }} line{{ 's' if todo|length != 1 }} to go</p>
+  <blockquote class="num-line" id="num-line" data-line="{{ it.text }}">{{ it.text }}</blockquote>
+  <label for="fact"><b>{{ it.question }}</b></label>
+  <input id="fact" name="fact" autocomplete="off" placeholder="for example: {{ it.example }}" value="{{ fact }}" autofocus>
+  <details class="small"><summary>Word the line yourself</summary>
+    <textarea name="line" id="num-own" rows="2" aria-label="The CV line with your number"></textarea>
+    <span class="muted">Leave it empty and Elakku adds your number in brackets at the end.</span>
+  </details>
+  <div class="actions ap-sticky">
+    <button class="ap-go" name="action" value="save">Save</button>
+    <button class="secondary" name="action" value="skip" formnovalidate>No number for this one</button>
+  </div>
+</form>
+{% else %}
+<div class="panel"><p><b>All done.</b> Every line has a number or you've said there isn't one. New CVs use these, and the
+  CVs waiting for your OK are being updated now.</p>
+  <div class="actions"><a class="btn" href="/approve">Review your CVs</a></div></div>
+{% endif %}
+
+{% if done %}
+<h2>Lines with your numbers</h2>
+<div class="panel">
+  {% for d in done %}
+  <form method="post" action="/profile/numbers" class="num-done">
+    <input type="hidden" name="job" value="{{ d.job }}"><input type="hidden" name="h" value="{{ d.h }}">
+    <span>{{ d.text }} <span class="small muted">· {{ d.company }}</span></span>
+    <button class="secondary small-btn" name="action" value="undo">Undo</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+<script>
+(() => {  // the line as it will read, as you type the number
+  const fact = document.getElementById("fact"), line = document.getElementById("num-line"), own = document.getElementById("num-own");
+  if (!fact || !line) return;
+  const show = () => {
+    const f = fact.value.trim().replace(/^[(.]+|[).]+$/g, "");
+    line.textContent = own.value.trim() || (f ? line.dataset.line.replace(/[ .]+$/, "") + " (" + f + ")." : line.dataset.line);
+  };
+  fact.addEventListener("input", show);
+  own.addEventListener("input", show);
+  own.addEventListener("focus", () => { if (!own.value.trim() && fact.value.trim()) own.value = line.textContent; });
+})();
+</script>
+{% endblock %}

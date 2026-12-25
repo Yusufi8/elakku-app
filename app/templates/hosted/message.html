@@ -1,0 +1,5 @@
+{% extends "page.html" %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel"><h1>{{ title }}</h1><p>{{ text }}</p><div class="actions"><button onclick="location.reload()">Reload</button></div></div>
+{% endblock %}

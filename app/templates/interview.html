@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% set trail = [("/jobs", "Jobs"), ("/jobs/" ~ job.id, job.title ~ " at " ~ job.company)] %}
+{% block title %}Interview prep: {{ job.title }} · {{ app_name }}{% endblock %}
+{% macro proof(lines) -%}
+  {% for e in lines %}<blockquote class="proof small"><span class="muted">{{ e.where }}</span><br>{{ e.text }}</blockquote>{% endfor %}
+{%- endmacro %}
+{% block content %}
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+<h1>Interview prep <span class="muted">· {{ job.title }} at {{ job.company }}</span></h1>
+<div class="actions no-print">
+  <a class="btn ghost" href="/jobs/{{ job.id }}">Back to the job</a>
+  <button class="secondary" onclick="window.print()">Print or save as PDF</button>
+  <span class="small muted">Every answer here comes from your profile. Say it in your own words; never add what isn't true.</span>
+</div>
+
+<section class="panel">
+  <h2>Tell me about yourself</h2>
+  <p>{{ prep.pitch }} <button class="copy no-print" data-copy="{{ prep.pitch }}">Copy</button></p>
+  <div class="small muted">Built from your roles, total experience and the two lines of your profile closest to this job. Finish the [ADD] part yourself.</div>
+</section>
+
+<section class="panel">
+  <h2>Questions on this job's skills</h2>
+  {% set sk = prep.skills %}
+  {% if not (sk.proven or sk.partly or sk.missing) %}<p class="small muted">{{ app_name }} found no skills it knows in this job's description.</p>{% endif %}
+  {% for q in sk.proven %}
+  <div class="prep-q">
+    <b>{{ q.question }}</b> {% if q.required %}<span class="chip">required</span>{% endif %}
+    <div class="small">{{ q.advice }}</div>
+    {{ proof(q.lines) }}
+  </div>
+  {% endfor %}
+  {% for q in sk.partly %}
+  <div class="prep-q">
+    <b>{{ q.question }}</b> <span class="chip warn">you know the basics</span>{% if q.required %}<span class="chip">required</span>{% endif %}
+    <div class="small">{{ q.advice }}</div>
+    {{ proof(q.lines) }}
+  </div>
+  {% endfor %}
+  {% for q in sk.missing %}
+  <div class="prep-q">
+    <b>{{ q.question }}</b> <span class="chip bad">not in your profile</span>{% if q.required %}<span class="chip">required</span>{% endif %}
+    <div class="small">{{ q.advice }}</div>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="panel" id="ai">
+  <h2>Likely questions with STAR answers <span class="small muted">(AI)</span></h2>
+  {% set saved = prep.ai %}
+  {% if saved.questions %}
+    <div class="small muted">Suggested on {{ saved.generated }} by {{ saved.model }}. Each answer uses only the lines it cites; anything that doesn't trace back to your profile is flagged.</div>
+    {% for q in saved.questions %}
+    <div class="prep-q">
+      <b>{{ q.question }}</b> <span class="chip">{{ q.kind }}</span>
+      {% for w in q.warnings %}<div class="warn small">⚠ Check: {{ w }}</div>{% endfor %}
+      {% if q.note %}<div class="small muted">{{ q.note }}</div>{% else %}
+      <dl class="kv star small">
+        {% for k in ['situation', 'task', 'action', 'result'] %}{% if q.star[k] %}<dt>{{ k|capitalize }}</dt><dd>{{ q.star[k] }}</dd>{% endif %}{% endfor %}
+      </dl>
+      <details class="small"><summary>From your profile ({{ q.evidence|length }} line{{ 's' if q.evidence|length != 1 }})</summary>{{ proof(q.evidence) }}</details>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="small muted">The AI reads this job's description and suggests the questions you're most likely to get, each with a short STAR answer (situation, task, action, result) built only from the lines of your profile.</p>
+  {% endif %}
+  <form method="post" action="/jobs/{{ job.id }}/prep/ai" class="actions no-print"
+        onsubmit="const b=this.querySelector('button'); b.disabled=true; b.textContent='Thinking… this takes 1 to 3 minutes'">
+    <button {{ 'disabled' if not ai.available }}>{{ 'Suggest new questions' if saved.questions else 'Suggest likely questions' }}</button>
+    <span class="small muted">{{ ai.message }}</span>
+    {% set ai_left = request.headers.get('x-elakku-ai-left') if hosted else none %}
+    {% if ai_left is not none %}<span class="small muted">· {{ ai_left }} AI request{{ 's' if ai_left != '1' }} left this month</span>{% endif %}
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Practical questions</h2>
+  {% for q, a in prep.practical.items() %}<p class="small"><b>{{ q }}</b> <button class="copy no-print" data-copy="{{ a }}">Copy</button><br>{{ a }}</p>{% endfor %}
+</section>
+
+<section class="panel">
+  <h2>Questions to ask them</h2>
+  <ul class="small">{% for q in prep.ask_them %}<li>{{ q }}</li>{% endfor %}</ul>
+</section>
+
+{% if prep.never_claim or prep.skills.missing %}
+<section class="panel">
+  <h2>Don't claim</h2>
+  <ul class="small">
+    {% for r in prep.never_claim %}<li>{{ r }}</li>{% endfor %}
+    {% if prep.skills.missing %}<li>Experience with {{ prep.skills.missing|map(attribute='skill')|join(', ') }}: not in your profile.</li>{% endif %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

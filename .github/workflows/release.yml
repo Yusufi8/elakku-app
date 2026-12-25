@@ -1,0 +1,73 @@
+name: Release
+# The download for strangers: Elakku-<version>.zip with the double-click launchers (install/) at the top of its folder,
+# attached to a GitHub Release. Made from the tag's own files (git archive), without the tests, the audit notes and
+# the workflows. Before publishing, the zip is unzipped and its Linux launcher run once (install, start, answer, stop).
+#
+#   git tag v1.0.0 && git push origin v1.0.0       or: Actions → Release → Run workflow, with an existing tag
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release (for example v1.0.0)"
+        required: true
+
+permissions:
+  contents: write  # to create the Release and attach the zip
+
+jobs:
+  zip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # every tag, so the one asked for can be archived
+
+      - name: Build the zip
+        run: |
+          set -euo pipefail
+          git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null || { echo "No tag $TAG"; exit 1; }
+          version="${TAG#v}"
+          name="Elakku-$version"
+          mkdir -p dist
+          git archive --format=tar --prefix="$name/" "refs/tags/$TAG" | tar -x -C dist
+          cd "dist/$name"
+          rm -rf tests docs/audit .github
+          [ -d install ] || { echo "This tag has no install/ folder (launchers came later)"; exit 1; }
+          # The launchers and their guide go to the top of the folder, where people look first.
+          mv install/Elakku-Windows.cmd install/Elakku-macOS.command install/Elakku-Linux.sh .
+          mv install/README.md START-HERE.md
+          rm -rf install
+          sed -i 's/\r*$/\r/' Elakku-Windows.cmd   # Windows line endings, whatever git did on checkout
+          chmod 755 Elakku-macOS.command Elakku-Linux.sh start.py
+          cd ..
+          # -X: no extra Linux-only attributes; Unix permissions are kept, so the macOS and Linux files stay runnable.
+          zip -q -r -X "$name.zip" "$name"
+          unzip -Z "$name.zip" | grep -E "Elakku-(macOS|Linux)" | grep -q "^-rwxr-xr-x" \
+            || { echo "The launchers lost their run permission"; exit 1; }
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          ls -la "$name.zip"
+
+      - name: Try the zip as a stranger would
+        run: |
+          set -euo pipefail
+          mkdir try && cd try
+          unzip -q "../dist/$NAME.zip"
+          test -x "$NAME/Elakku-Linux.sh" && test -x "$NAME/Elakku-macOS.command"
+          ELAKKU_LAUNCHER_CHECK=1 ELAKKU_MINE_DIR="$RUNNER_TEMP/elakku-home" "./$NAME/Elakku-Linux.sh"
+
+      - name: Publish the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/$NAME.zip" --clobber
+          else
+            gh release create "$TAG" "dist/$NAME.zip" --verify-tag --title "Elakku $VERSION" --generate-notes
+          fi

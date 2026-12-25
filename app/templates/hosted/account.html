@@ -1,0 +1,187 @@
+{% extends "page.html" %}
+{% block title %}Account · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Account and privacy</h1>
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+<div class="panel">
+  <dl class="kv">
+    <dt>Name</dt><dd>{{ user.name }}</dd>
+    <dt>Email</dt><dd>{{ user.email }}</dd>
+    <dt>Member since</dt><dd>{{ user.created[:10] }}</dd>
+    {% if inbox %}<dt>Job-email address</dt><dd><code>{{ inbox }}</code> <button class="copy" data-copy="{{ inbox }}">Copy</button></dd>{% endif %}
+    <dt>Data stored</dt><dd>{{ size_mb }} MB (profile, jobs, CVs and letters)</dd>
+  </dl>
+  <div class="actions"><a class="btn" href="/">Open my jobs</a><form method="post" action="/logout"><button class="secondary">Sign out</button></form></div>
+</div>
+
+<div class="panel" id="plan">
+  <h2>Plan</h2>
+  <p>{% if pro %}<b>Pro</b> until {{ user.pro_until[:10] }}{% else %}<b>Free</b>{% endif %}
+    {% if ai_limit is not none %}<span class="small muted">· AI requests this month: {{ ai_used }} of {{ ai_limit }}</span>
+    {% else %}<span class="small muted">· AI requests: no limit on this server</span>{% endif %}</p>
+  {% if billing_on %}
+    <p class="small">Every feature is free; Pro gives {{ pro_ai }} AI requests a month instead of {{ free_ai }}.
+      A pass is paid once and <b>never renews by itself</b>. Full refund within {{ refund_days }} days. <a href="/pricing">Details</a>.</p>
+    <div class="actions">{% for key, p in plans.items() %}
+      <form method="post" action="/billing/order"><input type="hidden" name="plan" value="{{ key }}">
+        <button class="{{ 'secondary' if not loop.first }}">{{ p.label }}: {{ rupees(p.amount) }}</button></form>{% endfor %}</div>
+  {% endif %}
+  {% if payments %}
+  <div class="table-wrap"><table class="small">
+    <tr><th>Date</th><th>Pass</th><th>Amount</th><th>Status</th><th></th></tr>
+    {% for p in payments %}<tr><td>{{ p.paid_at[:10] or p.created[:10] }}</td><td>{{ plans[p.plan].label if p.plan in plans else p.plan }}</td>
+      <td>{{ rupees(p.amount) }}</td><td>{{ p.status }}{% if p.refunded_at %} {{ p.refunded_at[:10] }}{% endif %}</td>
+      <td>{% if p.payment_id in refundable %}<form method="post" action="/billing/refund/{{ p.payment_id }}"
+        onsubmit="return confirm('Refund {{ rupees(p.amount) }}? Pro ends for the days this pass added.')"><button class="ghost">Refund</button></form>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+  {% endif %}
+</div>
+
+<div class="panel" id="data-requests">
+  <h2>Ask about your data</h2>
+  <p class="small">Questions, corrections, complaints, or naming someone who may act for you if you can't. Each request is
+    recorded and our answer appears here.</p>
+  <form method="post" action="/account/request">
+    <label>About</label><select name="kind">{% for k, label in request_kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+    <label>Your message</label><textarea name="message" required minlength="5" rows="3"></textarea>
+    <div class="actions"><button class="secondary">Send</button></div>
+  </form>
+  {% for r in requests %}
+  <div class="small request-row"><b>#{{ r.id }} · {{ request_kinds.get(r.kind, r.kind) }}</b> · {{ r.created[:10] }} ·
+    <span class="{{ 'ok' if r.status == 'resolved' else 'warn' }}">{{ 'answered' if r.status == 'resolved' else 'waiting for an answer' }}</span>
+    <div class="muted">{{ r.message }}</div>{% if r.reply %}<div>Answer: {{ r.reply }}</div>{% endif %}</div>
+  {% endfor %}
+</div>
+
+<div class="panel">
+  <h2>Download your data</h2>
+  <p class="small">One zip file with everything stored for you: your profile, every job and note, all CVs, letters and settings.</p>
+  <a class="btn secondary" href="/account/export">Download my data</a>
+</div>
+
+<div class="panel" id="import">
+  <h2>Bring in your laptop data</h2>
+  <h3>Only your profile</h3>
+  <p class="small">Changed your profile on the laptop (titles, summary, work lines, projects)? Upload the laptop's
+    <code>data/master_profile.json</code> (the <code>data</code> folder inside the folder where you installed Elakku). Only
+    your profile is replaced; your jobs, CVs and settings here stay as they are. The old profile is kept aside.</p>
+  <form method="post" action="/account/import-profile" enctype="multipart/form-data">
+    <label>Profile file</label><input type="file" name="file" accept=".json,application/json" required>
+    <label>Your password</label><input type="password" name="password" autocomplete="current-password" required>
+    <div class="actions"><button class="secondary">Bring in my profile</button></div>
+  </form>
+  <h3>Everything</h3>
+  <p class="small">Moving from {{ app_name }} on your own computer? Run <code>./backup.sh</code> there and upload the
+    <code>elakku-backup-….tar.gz</code> file it makes. Your profile, jobs, CVs and settings here are replaced with the
+    laptop's; what this account had before is kept aside on the server. The laptop's password stays out.</p>
+  <form method="post" action="/account/import" enctype="multipart/form-data">
+    <label>Backup file</label><input type="file" name="file" accept=".gz,application/gzip" required>
+    <label>Your password</label><input type="password" name="password" autocomplete="current-password" required>
+    <div class="actions"><button class="secondary">Bring in my data</button></div>
+  </form>
+</div>
+
+<div class="panel" id="extension">
+  <h2>Browser extension</h2>
+  <p class="small">Save jobs from any site and fill application forms from your profile. The same key lets Elakku on your
+    laptop fill and submit company forms you approve here (laptop: Connections → Online Elakku).
+    <a href="/extension.zip">Download the extension</a> and follow the steps in its README.</p>
+  {% if new_key %}
+  <div class="notice good">Your extension key (shown only now): <code id="key">{{ new_key }}</code> <button class="copy" data-copy="{{ new_key }}">Copy</button><br>
+    Paste it in the extension's Settings with the address <code>{{ public_url or 'of this site' }}</code>.</div>
+  {% endif %}
+  <form method="post" action="/account/extension-key" class="actions">
+    <button class="secondary" name="action" value="new">{{ 'Create a new key' if user.api_key else 'Create an extension key' }}</button>
+    {% if user.api_key %}<button class="ghost" name="action" value="remove">Remove the key</button>{% endif %}
+  </form>
+  {% if user.api_key and not new_key %}<p class="small muted">A key is active. Creating a new one stops the old one.</p>{% endif %}
+</div>
+
+<div class="panel" id="laptop">
+  <h2>Laptop</h2>
+  {% if user.device_key %}
+  <p class="small">Your laptop's {{ app_name }} is connected: it fills job forms for you while it's on, and can copy its jobs here.</p>
+  <form method="post" action="/account/extension-key" class="actions">
+    <button class="ghost" name="action" value="laptop-remove" onclick="return confirm('Disconnect the laptop?')">Disconnect the laptop</button>
+  </form>
+  {% else %}
+  <p class="small">Running {{ app_name }} on a laptop too? Open it there: Connections → Online {{ app_name }} → <b>Connect</b>,
+    and press Connect on the page it opens. No key to copy.</p>
+  {% endif %}
+</div>
+
+{% if not tg_bot %}
+<div class="panel" id="telegram">
+  <h2>Telegram</h2>
+  <p class="small">This server has no Telegram bot yet. If you run it and your laptop's {{ app_name }} has one, connect the
+    laptop (above): it hands its bot over, and Telegram then works from here even when the laptop is off.</p>
+</div>
+{% else %}
+<div class="panel" id="telegram">
+  <h2>Telegram</h2>
+  <p class="small">Ask {{ app_name }} from Telegram (/today, /jobs, or send a job link to save it) and get your alerts there.</p>
+  {% if user.tg_chat %}<p class="small">Connected.</p>{% endif %}
+  {% if tg_link %}<div class="notice good">Open this on your phone and press Start: <a href="{{ tg_link }}" target="_blank" rel="noopener">{{ tg_link }}</a></div>{% endif %}
+  <form method="post" action="/account/telegram" class="actions">
+    <button class="secondary" name="action" value="link">{{ 'Connect another chat' if user.tg_chat else 'Connect Telegram' }}</button>
+    {% if user.tg_chat %}<button class="ghost" name="action" value="unlink">Disconnect</button>{% endif %}
+  </form>
+</div>
+{% endif %}
+
+<div class="panel" id="whatsapp">
+  <h2>WhatsApp</h2>
+  {% if not wa_on %}
+  <p class="small">WhatsApp isn't set up on this server. Telegram (above) gets every alert and has the same buttons.</p>
+  {% else %}
+  <p class="small">The same messages and buttons as in Telegram. WhatsApp only lets {{ app_name }} write for free within a day
+    of your last message, so updates that come later wait until you write: send <b>hi</b> any time to get them.
+    Your number and these messages pass through Meta's WhatsApp Business Platform.</p>
+  {% if user.wa_number %}<p class="small">Connected: the number ending {{ user.wa_number[-4:] }}.
+    {{ 'Updates come straight away until a day after your last message.' if wa_open else 'Send hi to get waiting updates.' }}</p>{% endif %}
+  {% if wa_link %}<div class="notice good">On your phone, open <a href="{{ wa_link }}" target="_blank" rel="noopener">this WhatsApp link</a>
+    and press Send. Or send <b>link {{ wa_code }}</b> to +{{ wa_number }}. It works for 15 minutes.</div>{% endif %}
+  <form method="post" action="/account/whatsapp" class="actions">
+    <button class="secondary" name="action" value="link">{{ 'Connect another number' if user.wa_number else 'Connect WhatsApp' }}</button>
+    {% if user.wa_number %}<button class="ghost" name="action" value="unlink">Disconnect</button>{% endif %}
+  </form>
+  {% endif %}
+</div>
+
+<div class="panel" id="calendar">
+  <h2>Calendar</h2>
+  <p class="small">Your interviews and follow-up reminders in Google Calendar (or any calendar app), kept up to date.</p>
+  {% if new_calendar %}
+  <div class="notice good">Your private calendar link (shown only now): <code>{{ new_calendar }}</code> <button class="copy" data-copy="{{ new_calendar }}">Copy</button><br>
+    Google Calendar on a computer: Other calendars → <b>+</b> → <b>From URL</b> → paste it. Keep it private: anyone with the link can see these dates.</div>
+  {% endif %}
+  <form method="post" action="/account/calendar" class="actions">
+    <button class="secondary" name="action" value="new">{{ 'Make a new link' if user.cal_token else 'Create calendar link' }}</button>
+    {% if user.cal_token %}<button class="ghost" name="action" value="remove">Turn the link off</button>{% endif %}
+  </form>
+</div>
+
+<div class="panel">
+  <h2>Change password</h2>
+  <form method="post" action="/account/password">
+    <label>Current password</label><input type="password" name="current" autocomplete="current-password" required>
+    <label>New password (at least {{ min_password }} characters)</label><input type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required>
+    <label>New password again</label><input type="password" name="confirm" minlength="{{ min_password }}" autocomplete="new-password" required>
+    <div class="actions"><button class="secondary">Change password</button></div>
+  </form>
+  <form method="post" action="/account/signout-all" class="actions"><button class="ghost">Sign out on every device</button></form>
+</div>
+
+<div class="panel" id="delete">
+  <h2>Delete my account</h2>
+  <p class="small">This deletes your account and everything in it right away: profile, jobs, CVs, letters and settings. It can't be undone.
+    Copies in server backups disappear automatically within 7 days. Download your data first if you want to keep it.</p>
+  <form method="post" action="/account/delete">
+    <label>Type DELETE</label><input name="confirm" autocomplete="off" required>
+    <label>Your password</label><input type="password" name="password" autocomplete="current-password" required>
+    <div class="actions"><button class="danger">Delete my account and data</button></div>
+  </form>
+</div>
+<p class="small muted"><a href="/privacy">Privacy notice</a> · Questions or complaints about your data: {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}contact the person who runs this server{% endif %}.</p>
+{% endblock %}

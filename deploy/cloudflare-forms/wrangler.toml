@@ -1,0 +1,8 @@
+# Elakku's form filler on Cloudflare (free plan: Browser Run, 10 browser-minutes a day). See README.md.
+name = "elakku-forms"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[browser]
+binding = "BROWSER"

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Elakku apply queue</title>
+  <link rel="stylesheet" href="popup.css">
+  <style>
+    body { width: auto; max-width: 720px; margin: 0 auto; padding: 24px 16px; }
+    .job { display: flex; gap: 12px; align-items: center; border: 1px solid #e3e6ec; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+    .job .what { flex: 1; min-width: 0; }
+    .job button { width: auto; margin: 0; padding: 7px 12px; white-space: nowrap; }
+    .done { opacity: .55; }
+    @media (prefers-color-scheme: dark) { .job { border-color: #2b313c; } }
+  </style>
+</head>
+<body>
+  <header><img src="icons/icon-32.png" alt=""><b>Apply queue</b><a href="options.html" target="_blank">Settings</a></header>
+  <p class="muted">Jobs whose CV you approved in Elakku, best first. <b>Open and fill</b> opens the application form and
+    fills it by itself as it loads, step by step, with your approved CV attached. You check it and press Submit;
+    Elakku then records the application. LinkedIn and Indeed pages are only opened (their rules forbid filling them
+    automatically): use the popup's Fill button there. Before you open one, anything likely to stop the application
+    (a language you don't list, a visa the employer won't give, a closed job) is shown, and asks you once more.
+    With <b>Submit for me</b> turned on in Elakku (Ready to send), simple Greenhouse, Lever, Ashby and Workable forms are
+    submitted for you after their checks and a 10-second countdown with a Stop button.</p>
+  <p id="perm" class="warn" hidden>To fill forms by itself, the extension needs permission for the job sites.
+    <button id="grant" class="secondary" style="width:auto;display:inline-block">Allow job sites</button></p>
+  <div id="list"><p class="muted">Loading…</p></div>
+  <script src="queue.js"></script>
+</body>
+</html>

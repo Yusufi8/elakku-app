@@ -1,0 +1,93 @@
+{# Jobs as cards (decide one at a time) or as a list (search and filter): one tab, two views. #}
+{% macro jobs_views(on) -%}
+  <nav class="seg" aria-label="How to see jobs">
+    <a href="/swipe" class="{{ 'on' if on == 'cards' }}" aria-current="{{ 'page' if on == 'cards' else 'false' }}">Cards</a>
+    <a href="/jobs" class="{{ 'on' if on == 'list' }}" aria-current="{{ 'page' if on == 'list' else 'false' }}">List</a>
+  </nav>
+{%- endmacro %}
+
+{% macro score_badge(score) -%}
+  {%- if score is none -%}<span class="score muted">–</span>
+  {%- else -%}<span class="score {{ 's-high' if score >= 60 else ('s-mid' if score >= 45 else 's-low') }}">{{ score }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro link_state(state) -%}
+  {%- if state == 'active' -%}<span class="ok">✓ live</span>
+  {%- elif state == 'expired' -%}<span class="bad">✗ closed</span>
+  {%- elif state == 'unverifiable' -%}<span class="warn">? unverifiable</span>
+  {%- else -%}<span class="muted">not checked</span>{%- endif -%}
+{%- endmacro %}
+
+{# Save / Not for me, in one or two taps. "back" is where to return afterwards. In a list (shared), "Not for me" opens
+   the page's one reasons box (pass_dialog) instead of carrying its own copy on every card. #}
+{% macro quick_decide(j, back, reasons, shared=false) -%}
+  <form method="post" action="/jobs/{{ j.id }}/status" class="inline">
+    <input type="hidden" name="status" value="Shortlisted"><input type="hidden" name="back" value="{{ back }}">
+    <button class="secondary">Save</button>
+  </form>
+  {% if shared %}
+  <button type="button" class="ghost pass-open" data-pass="{{ j.id }}">Not for me</button>
+  {% else %}
+  <details class="pass">
+    <summary class="btn ghost">Not for me</summary>
+    <form method="post" action="/jobs/{{ j.id }}/status" class="pass-reasons">
+      <input type="hidden" name="status" value="Not Interested"><input type="hidden" name="back" value="{{ back }}">
+      <span class="small muted">Why? {{ app_name }} learns from this.</span>
+      {% for r in reasons %}<button name="reason" value="{{ r }}" class="pill-btn">{{ r }}</button>{% endfor %}
+    </form>
+  </details>
+  {% endif %}
+{%- endmacro %}
+
+{# The one "Not for me" box of a list page; the card's button fills in which job (app/static/app.js). #}
+{% macro pass_dialog(back, reasons) -%}
+  <dialog class="pass-dialog" id="pass-dialog" aria-label="Not for me">
+    <form method="post" action="" class="pass-reasons">
+      <input type="hidden" name="status" value="Not Interested"><input type="hidden" name="back" value="{{ back }}">
+      <p><b>Not for me</b><br><span class="small muted">Why? {{ app_name }} learns from this.</span></p>
+      {% for r in reasons %}<button name="reason" value="{{ r }}" class="pill-btn">{{ r }}</button>{% endfor %}
+      <button name="reason" value="" class="pill-btn">No reason</button>
+      <button type="button" class="ghost pass-cancel" formnovalidate>Cancel</button>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{# One job in a list: what it is, where, the pay if stated, how well it fits, and what you can do with it. #}
+{% macro job_card(j, back, reasons, where=none) -%}
+  <article class="job-card" id="job-{{ j.id }}" data-id="{{ j.id }}"{% if j.created_at %} data-added="{{ j.created_at.isoformat() }}"{% endif %}{% if where %} data-place="{{ where.tier }}" data-country="{{ where.country }}"{% endif %}>
+    <div class="jc-main">
+      <a class="title" href="/jobs/{{ j.id }}">{{ j.title_en or j.title }}</a>
+      <div class="meta">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</div>
+      <div class="facts">
+        {% if where and where.tier != 'unknown' %}<span class="chip place-{{ where.tier }}">{{ {'home': '📍', 'state': '📍', 'country': '🇮🇳', 'remote': '🏠', 'abroad': '🌍'}[where.tier] }} {{ where.label }}</span>{% endif %}
+        {% if j|salary %}<span class="fact money">{{ j|salary }}</span>{% endif %}
+        {% if j.posted_date %}<span class="fact">{{ j.posted_date|posted }}</span>{% endif %}
+        {% if flags is defined %}{% for f in flags.get(j.id, []) %}<span class="chip {{ f.level }}" title="{{ f.text }}">⚠ {{ f.kind|flag_label }}</span>{% endfor %}{% endif %}
+        {% if j.status not in ('Discovered', 'Verified') %}<span class="chip {{ j.status|tone }}">{{ j.status|label }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="jc-score">{{ score_badge(j.score) }}<span>{{ j.recommendation|verdict }}</span></div>
+    {% set decide = j.status in ('Discovered', 'Verified') %}
+    {% set cv = j.cv_versions[0] if j.cv_versions else none %}
+    {% set next_step = 'review' if cv and cv.status == 'Awaiting Review' else ('apply' if cv and cv.status == 'Approved' and j.status not in ('Applied', 'Recruiter Contacted', 'Interview Scheduled', 'Interview Completed', 'Offer', 'Rejected') else '') %}
+    {% if decide or next_step or caller is defined %}
+    <div class="jc-actions">
+      {% if next_step %}<a class="btn small-btn" href="/jobs/{{ j.id }}/approve">{{ 'Approve' if next_step == 'review' else 'Send' }} →</a>
+      {% elif decide %}{{ quick_decide(j, back, reasons, shared=true) }}{% endif %}
+      {% if caller is defined %}{{ caller() }}{% endif %}
+    </div>
+    {% endif %}
+  </article>
+{%- endmacro %}
+
+{% macro recruiter_check(rc, open=false) -%}
+{# A recruiter's quick read of one CV (app/cvcheck.py recruiter): what passes, and a link to fix what doesn't. #}
+{% if rc %}
+<details class="rc"{% if open or rc.passed < rc.total %} open{% endif %}>
+  <summary><b>Recruiter check</b> <span class="rc-score {{ 'ok' if rc.passed == rc.total }}">{{ rc.passed }} of {{ rc.total }} ✓</span></summary>
+  <ul class="check-list">{% for i in rc["items"] %}
+    <li class="{{ '' if i.ok else 'no' }}">{{ i.text }}{% if i.fix %} <a class="rc-fix" href="{{ i.fix[1] }}">{{ i.fix[0] }} →</a>{% endif %}</li>
+  {% endfor %}</ul>
+</details>
+{% endif %}
+{%- endmacro %}

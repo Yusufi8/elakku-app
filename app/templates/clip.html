@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Capturing job · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Capturing the job…</h1>
+<p class="muted" id="msg">One moment.</p>
+<form id="f" method="post" action="/capture">
+  <input type="hidden" name="url"><input type="hidden" name="page_title"><input type="hidden" name="h1">
+  <input type="hidden" name="selected"><textarea name="text" hidden></textarea>
+</form>
+<script>
+  // The capture button passes the page in the URL fragment, which never leaves this computer.
+  try {
+    const d = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+    const f = document.getElementById("f");
+    for (const k of ["url", "page_title", "h1", "selected", "text"]) f.elements[k].value = d[k] || "";
+    history.replaceState(null, "", "/clip");
+    f.submit();
+  } catch (e) {
+    document.getElementById("msg").textContent = "Nothing to capture. Use the capture button on a job page (see Apply tools).";
+  }
+</script>
+{% endblock %}

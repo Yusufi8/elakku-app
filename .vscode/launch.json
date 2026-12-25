@@ -1,0 +1,12 @@
+{
+  // Run ▷ in VS Code (Run and Debug, Ctrl+Shift+D): pick one, press the green arrow. Same as `python start.py …`.
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "Elakku: my online Elakku here (127.0.0.1:8090)", "type": "debugpy", "request": "launch",
+     "program": "${workspaceFolder}/start.py", "args": [], "console": "integratedTerminal", "cwd": "${workspaceFolder}"},
+    {"name": "Elakku: set a new password (while it runs)", "type": "debugpy", "request": "launch",
+     "program": "${workspaceFolder}/start.py", "args": ["reset-password"], "console": "integratedTerminal", "cwd": "${workspaceFolder}"},
+    {"name": "Elakku: a fresh, empty Elakku (127.0.0.1:8091)", "type": "debugpy", "request": "launch",
+     "program": "${workspaceFolder}/start.py", "args": ["fresh"], "console": "integratedTerminal", "cwd": "${workspaceFolder}"}
+  ]
+}

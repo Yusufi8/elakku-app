@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Profile · {{ app_name }}{% endblock %}
+{% block content %}
+{% macro tagboxes(prefix, tags) -%}
+<span class="small muted">Leads on:</span>
+{% for k, label in tag_options %}<label class="small"><input type="checkbox" name="{{ prefix }}.tag.{{ k }}" {{ 'checked' if k in (tags or []) }}> {{ label }}</label>{% endfor %}
+{%- endmacro %}
+{# Each section's fields, used both when editing one section and in the full form. #}
+{% macro s_about() %}
+  <div class="grid2">
+    <div><label>Full name</label><input name="name" value="{{ profile.name }}" required></div>
+    <div><label>Current job title <span class="muted">(your official title, as HR has it)</span></label><input name="current_designation" value="{{ profile.current_designation }}"></div>
+    <div style="grid-column: 1 / -1"><label>Your summary <span class="muted">(optional: the opening lines of every CV in your own words; leave empty and {{ app_name }} writes one from your profile)</span></label>
+      <textarea name="summary" rows="4">{{ profile.summary or '' }}</textarea></div>
+    {% if is_odoo(profile) %}
+    <div style="grid-column: 1 / -1"><label>Your summary for functional roles <span class="muted">(optional: used instead when a job is functional only, such as "Functional Consultant" or "Python is not required"; lead with configuration, users and training)</span></label>
+      <textarea name="summary_functional" rows="4">{{ profile.summary_functional or '' }}</textarea></div>
+    {% endif %}
+    <div><label>Email on your CV</label><input name="contact.email" type="email" value="{{ profile.contact.email }}"></div>
+    <div><label>Phone</label><input name="contact.phone" value="{{ profile.contact.phone }}"></div>
+    <div><label>City, State, Country</label><input name="contact.location" value="{{ profile.contact.location }}"></div>
+    <div><label>LinkedIn</label><input name="contact.linkedin" value="{{ profile.contact.linkedin }}"></div>
+    <div><label>GitHub</label><input name="contact.github" value="{{ profile.contact.github }}"></div>
+    <div><label>Portfolio / website</label><input name="contact.portfolio" value="{{ profile.contact.portfolio }}"></div>
+  </div>
+{% endmacro %}
+
+{% macro s_where() %}
+  <div class="grid2">
+    <div><label>Where you work now</label><input name="locations.current_working" value="{{ loc.current_working }}"></div>
+    <div><label>Willing to relocate?</label><input name="locations.willing_to_relocate" value="{{ loc.willing_to_relocate }}"></div>
+  </div>
+  <label>Preferred locations <span class="muted">(one per line, most wanted first)</span></label>
+  <textarea name="locations.preferred" rows="4">{{ (loc.preferred or [])|join('\n') }}</textarea>
+  <label>Remote work</label><input name="locations.remote_preference" value="{{ loc.remote_preference }}">
+  <label>Job titles you want <span class="muted">(one per line; used to score jobs and to search for them)</span></label>
+  <textarea name="prefs.target_roles" rows="5">{{ (prefs.target_roles or [])|join('\n') }}</textarea>
+  <label>Your field <span class="muted">({{ 'worked out from your skills and roles; tick to choose yourself' if fields_auto else 'used to score jobs' }})</span></label>
+  <input type="hidden" name="prefs.fields_shown" value="1">
+  <div class="field-choices">{% for fid, label in field_choices %}
+    <label class="pill"><input type="checkbox" name="prefs.field.{{ fid }}" value="1" {{ 'checked' if fid in my_fields }}>{{ label }}</label>{% endfor %}</div>
+{% endmacro %}
+
+{% macro s_experience() %}
+  <p class="small muted">Each line is a fact the CV may use. The short version is used on the 1-page CV.
+    "Leads on" picks which base CV puts the line first.</p>
+  {% for job in profile.employment %}{% set i = loop.index0 %}
+  <div class="job-edit">
+    <div class="grid2">
+      <div><label>Company</label><input name="emp.{{ i }}.company" value="{{ job.company }}"></div>
+      <div><label>Job title</label><input name="emp.{{ i }}.title" value="{{ job.title }}"></div>
+      <div><label>Location</label><input name="emp.{{ i }}.location" value="{{ job.location }}"></div>
+      <div class="pair">
+        <div><label>Start (YYYY-MM)</label><input name="emp.{{ i }}.start" value="{{ job.start }}" pattern="\d{4}-\d{2}" placeholder="2025-07"></div>
+        <div><label>End (YYYY-MM)</label><input name="emp.{{ i }}.end" value="{{ job.end or '' }}" pattern="(\d{4}-\d{2})?" placeholder="2026-04"></div>
+      </div>
+    </div>
+    <div class="bullet-tools small">
+      <label><input type="checkbox" name="emp.{{ i }}.current" {{ 'checked' if not job.end }}> I work here now</label>
+      <label>Exact start date <input name="emp.{{ i }}.start_exact" value="{{ job.start_exact or '' }}" placeholder="optional, 2026-04-15" style="width:auto"></label>
+      <label><input type="checkbox" name="emp.{{ i }}.delete"> delete this job</label>
+    </div>
+    {% for h in job.highlights %}{% set j = loop.index0 %}{% set h = h if h is mapping else {'text': h, 'tags': []} %}
+    <div class="bullet-edit">
+      <textarea name="emp.{{ i }}.h.{{ j }}.text" rows="2">{{ h.text }}</textarea>
+      <div class="short-row"><span class="small muted">1-page</span><input name="emp.{{ i }}.h.{{ j }}.short" value="{{ h.short or '' }}" placeholder="Shorter version for the 1-page CV (optional)"></div>
+      <div class="bullet-tools">{{ tagboxes('emp.%d.h.%d'|format(i, j), h.tags) }}
+        <label class="small"><input type="checkbox" name="emp.{{ i }}.h.{{ j }}.delete"> delete</label></div>
+    </div>
+    {% endfor %}
+    <label>Add lines <span class="muted">(one per line; only what you really did)</span></label>
+    <textarea name="emp.{{ i }}.new" rows="2" placeholder="e.g. what you did, for whom, and the result: Set up a purchase approval step used by 40 staff"></textarea>
+  </div>
+  {% endfor %}
+  <details class="add-block">
+    <summary class="small"><b>+ Add a job</b></summary>
+    <div class="grid2">
+      <div><label>Company</label><input name="new_emp.company"></div>
+      <div><label>Job title</label><input name="new_emp.title"></div>
+      <div><label>Location</label><input name="new_emp.location"></div>
+      <div class="pair">
+        <div><label>Start (YYYY-MM)</label><input name="new_emp.start" pattern="(\d{4}-\d{2})?"></div>
+        <div><label>End (blank if current)</label><input name="new_emp.end" pattern="(\d{4}-\d{2})?"></div>
+      </div>
+    </div>
+    <label>What you did <span class="muted">(one line each)</span></label><textarea name="new_emp.highlights" rows="3"></textarea>
+  </details>
+{% endmacro %}
+
+{% macro s_projects() %}
+  {% for p in profile.projects %}{% set i = loop.index0 %}
+  <div class="bullet-edit">
+    <div class="grid2">
+      <div><label>Project</label><input name="proj.{{ i }}.name" value="{{ p.name }}"></div>
+      <div><label>Where</label><input name="proj.{{ i }}.where" value="{{ p.where }}"></div>
+    </div>
+    <label>Description</label><textarea name="proj.{{ i }}.summary" rows="2">{{ p.summary }}</textarea>
+    <div class="short-row"><span class="small muted">In summary</span><input name="proj.{{ i }}.short" value="{{ p.short or '' }}" placeholder="Short phrase used in your summary (optional)"></div>
+    <div class="bullet-tools">{{ tagboxes('proj.%d'|format(i), p.tags) }}
+      <label class="small"><input type="checkbox" name="proj.{{ i }}.delete"> delete</label></div>
+  </div>
+  {% endfor %}
+  <details class="add-block">
+    <summary class="small"><b>+ Add a project</b></summary>
+    <div class="grid2">
+      <div><label>Project</label><input name="new_proj.name"></div>
+      <div><label>Where</label><input name="new_proj.where"></div>
+    </div>
+    <label>Description</label><textarea name="new_proj.summary" rows="2"></textarea>
+  </details>
+{% endmacro %}
+
+{% macro s_skills() %}
+  <p class="small muted">Comma separated. CVs only claim skills listed here; a job asking for something not here is shown to you as a gap instead.</p>
+  {% for k, label in skill_groups %}
+  <label>{{ label }}</label><textarea name="skills.{{ k }}" rows="2">{{ (profile.skills[k] or [])|join(', ') }}</textarea>
+  {% endfor %}
+{% endmacro %}
+
+{% macro s_education() %}
+  {% for e in profile.education %}{% set i = loop.index0 %}
+  <div class="grid2 bullet-edit">
+    <div><label>Degree</label><input name="edu.{{ i }}.degree" value="{{ e.degree }}"></div>
+    <div><label>Institution</label><input name="edu.{{ i }}.institution" value="{{ e.institution }}"></div>
+    <div><label>Years</label><input name="edu.{{ i }}.years" value="{{ e.years }}"></div>
+    <div><label class="small" style="margin-top:28px"><input type="checkbox" name="edu.{{ i }}.delete"> delete</label></div>
+  </div>
+  {% endfor %}
+  <details class="add-block">
+    <summary class="small"><b>+ Add education</b></summary>
+    <div class="grid2">
+      <div><label>Degree</label><input name="new_edu.degree"></div>
+      <div><label>Institution</label><input name="new_edu.institution"></div>
+      <div><label>Years</label><input name="new_edu.years" placeholder="2020-2023"></div>
+    </div>
+  </details>
+  <div class="grid2">
+    <div><label>Certifications <span class="muted">(one per line)</span></label><textarea name="certifications" rows="3">{{ (profile.certifications or [])|join('\n') }}</textarea></div>
+    <div><label>Languages <span class="muted">(one per line)</span></label><textarea name="languages" rows="3">{{ (profile.languages or [])|join('\n') }}</textarea></div>
+  </div>
+{% endmacro %}
+
+{% macro s_answers() %}
+  <div class="grid2">
+    <div><label>Notice period</label><input name="facts.notice_period" value="{{ facts.notice_period }}" placeholder="Immediate joiner"></div>
+    <div><label>Authorized to work in <span class="muted">(comma separated)</span></label><input name="facts.authorized_to_work_in" value="{{ (facts.authorized_to_work_in or [])|join(', ') }}"></div>
+  </div>
+  <label class="small"><input type="checkbox" name="facts.needs_sponsorship_outside_india" {{ 'checked' if facts.needs_sponsorship_outside_india }}> I need visa sponsorship for jobs outside India</label>
+  <div class="grid2">
+    <div><label>Current monthly take-home (₹, optional)</label><input name="comp.current_monthly_take_home" value="{{ comp.current_monthly_take_home or '' }}" inputmode="numeric"></div>
+    <div><label>Current annual CTC (₹, optional)</label><input name="comp.current_annual_ctc" value="{{ comp.current_annual_ctc or '' }}" placeholder="e.g. 3.6 LPA"></div>
+  </div>
+  <label>Answer when asked for current CTC</label><input name="comp.current_ctc_answer" value="{{ comp.current_ctc_answer }}">
+  <div class="grid2">
+    <div><label>Expected salary where you live (per year)</label><input name="comp.expected_india_min_annual" value="{{ comp.expected_india_min_annual or '' }}" placeholder="e.g. 5 LPA"></div>
+    <div><label>How to say it</label><input name="comp.expected_india_answer" value="{{ comp.expected_india_answer }}" placeholder="₹5 LPA or above"></div>
+    <div><label>Lowest salary worth showing jobs for (a year{{ ', in lakhs' if pay_want.currency == 'INR' }})</label><input name="prefs.salary_min_annual" value="{{ pay_want.min }}" inputmode="decimal"
+      placeholder="{{ 'lakhs, e.g. 5' if pay_want.currency == 'INR' else 'e.g. 120000' }}"></div>
+    <div><label>Target salary (a year{{ ', in lakhs' if pay_want.currency == 'INR' }})</label><input name="prefs.salary_target_annual" value="{{ pay_want.target }}" inputmode="decimal"></div>
+    <div><label>In currency</label><input name="prefs.salary_currency" value="{{ pay_want.currency }}" maxlength="3" autocapitalize="characters" placeholder="INR, AED, GBP…"></div>
+  </div>
+  <label>Expected salary abroad <span class="muted">(only ranges you have decided; one per line, e.g. "UAE: AED 9,000–11,000 per month".
+    Use UAE, Singapore, Europe, United States… A line with no country is used everywhere else. {{ app_name }} never converts rupees.)</span></label>
+  <textarea name="comp.expected_international" rows="3">{{ intl_text }}</textarea>
+{% endmacro %}
+
+{% macro s_never() %}
+  <p class="small muted">Things CVs and letters must never present as done or true (for example unfinished work). One per line.</p>
+  <textarea name="exclusions" rows="3">{{ (profile.exclusions or [])|join('\n') }}</textarea>
+{% endmacro %}
+
+{% set SECTIONS = [('about', 'About you and contact'), ('where', 'Job preferences'), ('experience', 'Experience'),
+   ('projects', 'Projects'), ('skills', 'Skills'), ('education', 'Education, certifications and languages'),
+   ('answers', 'Application answers and salary'), ('never', 'Never claim')] %}
+{% set FORMS = {'about': s_about, 'where': s_where, 'experience': s_experience, 'projects': s_projects, 'skills': s_skills,
+   'education': s_education, 'answers': s_answers, 'never': s_never} %}
+{% if saved %}<div class="notice good">Saved. Every job was re-scored against your updated profile. New CVs use it straight away.</div>{% endif %}
+{% if error %}<div class="notice">Not saved: {{ error }}</div>{% endif %}
+
+{% if draft or edit == 'all' %}
+{# ---- the whole profile as one form: reviewing an imported CV, or "Edit everything" ---- #}
+{% if draft %}<div class="notice"><b>Imported from your CV.</b> Check every line below: fix anything that's wrong, delete anything
+  that isn't true, then click <b>Save profile</b>. Nothing is saved until you do. <a href="/profile?discard=1">Discard the import</a>
+  {% for n in notes %}<div class="small">• {{ n }}</div>{% endfor %}</div>{% endif %}
+<div class="page-head">
+  <div><h1>{{ 'Check your imported profile' if draft else 'Edit your profile' }}</h1>
+    <p>The only source of facts about you. CVs, cover letters and answers use what is written here and nothing else.</p></div>
+  {% if not draft %}<div class="actions" style="margin:0"><a class="btn ghost" href="/profile">Back to my profile</a></div>{% endif %}
+</div>
+<form method="post" action="/profile" id="profileform">
+{% if draft %}<input type="hidden" name="from_draft" value="1">{% endif %}
+<div class="editor-bar panel">
+  <span class="small muted">Change anything, then save. Jobs are re-scored when you save.</span>
+  <div class="bar-group right"><button>Save profile</button></div>
+</div>
+{% for key, title in SECTIONS %}
+<details class="panel" {{ 'open' if draft or key in ('about', 'experience') }}>
+  <summary><b>{{ title }}</b></summary>
+  {{ FORMS[key]() }}
+</details>
+{% endfor %}
+<div class="actions"><button>Save profile</button><span class="small muted">Saving re-scores every job. Already generated CVs don't change; open one and click Save to rebuild it.</span></div>
+</form>
+
+{% elif edit in FORMS %}
+{# ---- one section ---- #}
+{% set title = (SECTIONS|selectattr(0, 'equalto', edit)|first)[1] %}
+<div class="page-head">
+  <div><a class="small" href="/profile#{{ edit }}">← My profile</a><h1>{{ title }}</h1></div>
+</div>
+<form method="post" action="/profile" class="panel section-form" id="profileform">
+  <input type="hidden" name="section" value="{{ edit }}">
+  {{ FORMS[edit]() }}
+  <div class="actions sticky-save"><button>Save</button><a class="btn ghost" href="/profile#{{ edit }}">Cancel</a>
+    <span class="small muted">Saving re-scores every job.</span></div>
+</form>
+
+{% else %}
+{# ---- read view: everything at a glance, each card with its own Edit button ---- #}
+{% set c = profile.contact or {} %}
+{% macro card_head(key, title, extra='') -%}
+  <div class="pcard-head"><h2>{{ title }}{% if extra %} <span class="small muted">{{ extra }}</span>{% endif %}</h2>
+    <a class="btn ghost small-btn" href="/profile?edit={{ key }}">Edit</a></div>
+{%- endmacro %}
+{% macro chips(items, cls='') %}{% for x in items if x %}<span class="chip {{ cls }}">{{ x }}</span>{% endfor %}{% endmacro %}
+
+<section class="panel phero" id="about">
+  <div class="phero-top">
+    <span class="avatar">{{ (profile.name or '?')[:1] }}</span>
+    <div class="phero-name">
+      <h1>{{ profile.name or 'Your name' }}</h1>
+      <div>{{ profile.current_designation or 'Add your job title' }}</div>
+      <div class="small muted">{{ loc.current_working or c.location }}</div>
+    </div>
+    <a class="btn ghost small-btn" href="/profile?edit=about">Edit</a>
+  </div>
+  <div class="contact-row">
+    {% if c.email %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% endif %}
+    {% if c.phone %}<a href="tel:{{ c.phone|replace(' ', '') }}">{{ c.phone }}</a>{% endif %}
+    {% for k, label in [('linkedin', 'LinkedIn'), ('github', 'GitHub'), ('portfolio', 'Website')] if c[k] %}
+      <a href="{{ c[k] if c[k].startswith('http') else 'https://' ~ c[k] }}" target="_blank" rel="noopener">{{ label }}</a>{% endfor %}
+  </div>
+  <div class="facts-strip">
+    <div><span>Experience</span><b>{{ claim }}</b></div>
+    <div><span>Notice period</span><b>{{ facts.notice_period or '–' }}</b></div>
+    <div><span>Expected salary</span><b>{{ comp.expected_india_answer or '–' }}</b></div>
+    <div><span>Field</span><b>{{ field_labels|join(', ') or '–' }}</b></div>
+  </div>
+</section>
+
+{% if todo %}
+<section class="panel strength">
+  <div class="pcard-head"><h2>Profile strength <span class="small muted">{{ strength }}%</span></h2></div>
+  <div class="progress"><i style="width: {{ strength }}%"></i></div>
+  <ul class="todo">{% for t in todo[:4] %}<li><a href="/profile?edit={{ t.section }}">{{ t.text }}</a></li>{% endfor %}</ul>
+  {% if todo|length > 4 %}<p class="small muted">and {{ todo|length - 4 }} more.</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="panel" id="where">
+  {{ card_head('where', 'Job preferences') }}
+  <dl class="kv">
+    <dt>Job titles</dt><dd>{{ chips(prefs.target_roles or []) or '–' }}</dd>
+    <dt>Locations</dt><dd>{{ chips(loc.preferred or []) or '–' }}</dd>
+    {% if loc.remote_preference %}<dt>Remote</dt><dd>{{ loc.remote_preference }}</dd>{% endif %}
+    {% if loc.willing_to_relocate %}<dt>Relocate</dt><dd>{{ loc.willing_to_relocate }}</dd>{% endif %}
+  </dl>
+</section>
+
+<section class="panel" id="experience">
+  {{ card_head('experience', 'Experience', months ~ ' months counted') }}
+  {% for job in profile.employment %}
+  <div class="timeline-item">
+    <div class="tl-head"><b>{{ job.title }}</b><span class="small muted">{{ spans[loop.index0] }}</span></div>
+    <div class="small">{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}</div>
+    <div class="small muted">{{ job.start }} – {{ job.end or 'now' }}</div>
+    {% set hs = job.highlights or [] %}
+    <ul class="lines">{% for h in hs[:3] %}<li>{{ h.text if h is mapping else h }}</li>{% endfor %}</ul>
+    {% if hs|length > 3 %}<details class="small"><summary>{{ hs|length - 3 }} more line{{ 's' if hs|length - 3 > 1 }}</summary>
+      <ul class="lines">{% for h in hs[3:] %}<li>{{ h.text if h is mapping else h }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  {% else %}<p class="small muted">No jobs yet. <a href="/profile?edit=experience">Add your experience</a>, internships count too.</p>{% endfor %}
+</section>
+
+<section class="panel" id="projects">
+  {{ card_head('projects', 'Projects', profile.projects|length ~ '' if profile.projects else '') }}
+  {% for p in profile.projects %}
+  <div class="timeline-item"><b>{{ p.name }}</b>{% if p.where %} <span class="small muted">· {{ p.where }}</span>{% endif %}
+    <div class="small">{{ p.summary }}</div></div>
+  {% else %}<p class="small muted">No projects yet.</p>{% endfor %}
+</section>
+
+<section class="panel" id="skills">
+  {{ card_head('skills', 'Skills', n_skills ~ ' listed') }}
+  {% for k, label in skill_groups if (profile.skills or {}).get(k) %}
+  <div class="skill-group"><div class="small muted">{{ label }}</div>{{ chips(profile.skills[k], 'warn' if k == 'partial' else '') }}</div>
+  {% else %}<p class="small muted">No skills yet. CVs only claim skills listed here.</p>{% endfor %}
+</section>
+
+<section class="panel" id="education">
+  {{ card_head('education', 'Education') }}
+  {% for e in profile.education %}
+  <div class="timeline-item"><b>{{ e.degree }}</b><div class="small">{{ e.institution }}</div><div class="small muted">{{ e.years }}</div></div>
+  {% else %}<p class="small muted">No education yet.</p>{% endfor %}
+  {% if profile.certifications %}<div class="skill-group"><div class="small muted">Certifications</div>{{ chips(profile.certifications) }}</div>{% endif %}
+  {% if profile.languages %}<div class="skill-group"><div class="small muted">Languages</div>{{ chips(profile.languages) }}</div>{% endif %}
+</section>
+
+<section class="panel" id="answers">
+  {{ card_head('answers', 'Application answers') }}
+  <dl class="kv">
+    <dt>Notice period</dt><dd>{{ facts.notice_period or '–' }}</dd>
+    <dt>Can work in</dt><dd>{{ (facts.authorized_to_work_in or [])|join(', ') or '–' }}{% if facts.needs_sponsorship_outside_india %} · needs a visa elsewhere{% endif %}</dd>
+    <dt>Current CTC</dt><dd>{{ comp.current_ctc_answer or '–' }}</dd>
+    <dt>Expected</dt><dd>{{ comp.expected_india_answer or '–' }}</dd>
+    {% if pay_want.min_shown %}<dt>Lowest shown</dt><dd>{{ pay_want.min_shown }} a year</dd>{% endif %}
+    {% if intl_text %}<dt>Abroad</dt><dd>{{ intl_text|replace('\n', '; ') }}</dd>{% endif %}
+  </dl>
+</section>
+
+<section class="panel" id="never">
+  {{ card_head('never', 'Never claim') }}
+  {% for e in profile.exclusions or [] %}<div class="small">• {{ e }}</div>{% else %}<p class="small muted">Nothing listed.</p>{% endfor %}
+</section>
+
+<div class="actions profile-foot">
+  <a class="btn secondary" href="/profile?edit=all">Edit everything at once</a>
+  <a class="btn ghost" href="/setup">Import from a CV</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "page.html" %}
+{% block title %}Connect your laptop · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  {% if done %}
+  <h1>Connected</h1>
+  <p>Your laptop's {{ app_name }} is now connected to this account. Within a minute it hands over its Telegram bot, so
+    Telegram works even when the laptop is off, and it fills job forms for you while it's on.</p>
+  {% if back %}<div class="actions"><a class="btn" href="{{ back }}">Back to the laptop's {{ app_name }}</a></div>{% endif %}
+  <p class="small muted">To disconnect it later: Account and privacy → Laptop.</p>
+  {% elif code %}
+  <h1>Connect your laptop's {{ app_name }}?</h1>
+  <p>A laptop asked to connect to <b>{{ user.email }}</b> on {{ started }}. Once connected, it can:</p>
+  <ul class="small">
+    <li>hand over its Telegram bot, so you get your jobs and approve CVs in Telegram from this online {{ app_name }};</li>
+    <li>copy its jobs and CVs here, and fill job forms for you after you approve them.</li>
+  </ul>
+  <p class="small warn">Only press Connect if you started this from your own laptop just now. If someone sent you this
+    link, close this page.</p>
+  <form method="post" action="/pair" class="actions">
+    <input type="hidden" name="code" value="{{ code }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button>Connect</button><a class="btn ghost" href="/">Not now</a>
+  </form>
+  {% else %}
+  <h1>This link has expired</h1>
+  <p>Press Connect within 15 minutes of asking on the laptop; each request works once. Start again from the laptop: Connections → Online
+    {{ app_name }} → Connect.</p>
+  {% endif %}
+</div>
+{% endblock %}

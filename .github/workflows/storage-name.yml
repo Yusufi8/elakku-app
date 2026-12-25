@@ -1,0 +1,29 @@
+name: Which storage
+# Run by hand (Actions -> Which storage -> Run workflow) when you don't remember your dataset's name, e.g. for
+# ./online-here.sh on a new computer. Prints only names: the Hugging Face account that ELAKKU_SYNC_TOKEN belongs to
+# and its datasets. It never prints the token or the lock key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask Hugging Face
+        env:
+          TOKEN: ${{ secrets.ELAKKU_SYNC_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::No ELAKKU_SYNC_TOKEN secret in this repository."; exit 1; fi
+          pip install --quiet "huggingface_hub==2.4.0"
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["TOKEN"])
+          name = api.whoami()["name"]
+          print(f"Hugging Face account: {name}")
+          for d in api.list_datasets(author=name):
+              print(f"Dataset: hf:{d.id}")
+          EOF

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elakku</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f5f1; --ink: #131a26; --muted: #5f6676; --line: #dddbd2; --card: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0c1220; --ink: #eef1f6; --muted: #8b94a6; --line: #253049; --card: #151f33; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 56px 16px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; }
+  p, li { color: var(--muted); }
+  ol { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 18px 38px; }
+  code { font-size: .9em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Elakku</h1>
+  <p>This Netlify site is the front door to Elakku. Elakku itself runs on your own computer or server,
+     because Netlify can only serve fixed web pages and can't run a Python app.</p>
+  <p><strong>Elakku on Render (free):</strong> set <code>ELAKKU_RENDER_URL</code> in <code>netlify.toml</code> to its
+     https://….onrender.com address, and push. Steps: <code>deploy/render/README.md</code>.</p>
+  <p><strong>Your own computer or an always-on server:</strong></p>
+  <ol>
+    <li>Start Elakku and set a password: <code>elakku start</code>, then Connections → Other devices.</li>
+    <li>Make it reachable: <code>sudo tailscale funnel --bg 8000</code> gives an https://….ts.net address.</li>
+    <li>In Netlify, add the environment variable <code>ELAKKU_SERVER_URL</code> with that address, and redeploy.</li>
+  </ol>
+  <p>Full steps: <code>deploy/netlify/README.md</code> in the Elakku repository.</p>
+</main>
+</body>
+</html>

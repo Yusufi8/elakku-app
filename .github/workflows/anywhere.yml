@@ -1,0 +1,72 @@
+name: Runs anywhere
+# `python start.py fresh` on real Windows, macOS and Linux machines: install, first account, its workspace, and a
+# new password from `reset-password` (scripts/smoke_anywhere.py). Nothing of anyone's data is used.
+# And the double-click launchers (install/), as a stranger would start them: no Python set up by the workflow, and
+# on Linux, macOS and one Windows run the launcher ignores any Python it finds and gets its own with uv
+# (ELAKKU_FORCE_UV=1). ELAKKU_LAUNCHER_CHECK=1: install, start, wait until Elakku answers, print OK, stop.
+on:
+  push:
+    paths: ["start.py", "app/**", "requirements.txt", "scripts/smoke_anywhere.py", "install/**",
+            ".github/workflows/anywhere.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install httpx==0.28.1
+      - run: python scripts/smoke_anywhere.py
+
+  launcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, launcher: Elakku-Linux.sh, force_uv: "1"}
+          - {os: macos-latest, launcher: Elakku-macOS.command, force_uv: "1"}
+          - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "1"}
+          - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "0"}  # whatever Python the machine has
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ELAKKU_LAUNCHER_CHECK: "1"
+      ELAKKU_FORCE_UV: ${{ matrix.force_uv }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Elakku's data in a throwaway folder
+        shell: bash
+        run: echo "ELAKKU_MINE_DIR=$RUNNER_TEMP/elakku-home" >> "$GITHUB_ENV"
+      - name: First start (installs everything)
+        if: runner.os != 'Windows'
+        run: ./install/${{ matrix.launcher }}
+      - name: Second start (must be quick, nothing installed again)
+        if: runner.os != 'Windows'
+        timeout-minutes: 3
+        run: ./install/${{ matrix.launcher }} | tee second.log && ! grep -q "Getting Elakku ready" second.log
+      - name: First start (installs everything)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call install\${{ matrix.launcher }}
+      - name: Second start (must be quick, nothing installed again)
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: cmd
+        run: |
+          call install\${{ matrix.launcher }} > second.log 2>&1
+          set CODE=%ERRORLEVEL%
+          type second.log
+          if not "%CODE%"=="0" exit /b %CODE%
+          findstr /c:"Getting Elakku ready" second.log && exit /b 1
+          exit /b 0

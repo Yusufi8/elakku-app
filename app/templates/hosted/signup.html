@@ -1,0 +1,28 @@
+{% extends "page.html" %}
+{% block title %}Create your account · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>Create your account</h1>
+  <p class="small muted">Find jobs, build honest CVs tailored to each one, and track every application. Your data is private to your account.</p>
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  <form method="post" action="/signup">
+    {% if first %}
+    <div class="notice good">You're the first person here: this account becomes the admin, and it can invite other
+      people from <b>Admin</b>. Use the setup code from the server's log (on Render: your service → Logs, the line
+      "No accounts yet").</div>
+    <label>Setup code</label><input name="invite" value="{{ invite }}" required autocomplete="off" placeholder="abcd-efgh-ijkl">
+    {% else %}
+    <label>Invite code</label><input name="invite" value="{{ invite }}" required autocomplete="off" placeholder="abcd-efgh-ijkl">
+    {% endif %}
+    <label>Your name</label><input name="name" value="{{ name or '' }}" autocomplete="name" required>
+    <label>Email</label><input name="email" type="email" value="{{ email or '' }}" autocomplete="username" required>
+    <label>Password (at least {{ min_password }} characters)</label><div class="password"><input name="password" type="password" minlength="{{ min_password }}" autocomplete="new-password" required><button type="button" class="ghost" data-show-password aria-label="Show password">Show</button></div>
+    <label>Password again</label><div class="password"><input name="confirm" type="password" minlength="{{ min_password }}" autocomplete="new-password" required><button type="button" class="ghost" data-show-password aria-label="Show password">Show</button></div>
+    <label class="check"><input type="checkbox" name="adult" value="1" required><span>I am 18 or older.</span></label>
+    <label class="check"><input type="checkbox" name="agree" value="1" required><span>I have read the <a href="/privacy" target="_blank">privacy notice</a>
+      and <a href="/terms" target="_blank">terms</a>, and I agree to {{ app_name }} storing and using my details as they describe.</span></label>
+    <div class="actions"><button>Create account</button></div>
+  </form>
+  <p class="small muted">Already have an account? <a href="/login">Sign in</a>.</p>
+</div>
+{% endblock %}

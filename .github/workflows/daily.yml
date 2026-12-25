@@ -1,0 +1,118 @@
+name: Daily search
+# For a server that sleeps when unused (a Hugging Face Space, Render's free plan): wake Elakku at 08:00 India time, start everyone's
+# daily job search, and keep asking until it ends, so the server stays awake meanwhile.
+# No secrets needed: the run proves where it comes from with a token GitHub signs (OpenID Connect), and the
+# server accepts only its own repository's daily.yml on main (app/hosted/github_oidc.py).
+# Optional, as repository variables or secrets (Settings -> Secrets and variables -> Actions):
+#   ELAKKU_URL          the server's address, for a copy of this repository on another server
+#   ELAKKU_CRON_SECRET  a shared secret instead of the signed token (the same value as on the server)
+# While Render has the server suspended, this run can do the owner's search itself and save it to the storage, so
+# nothing is missed. It needs three secrets, copied from Render's Environment page (same names, same values):
+#   ELAKKU_SYNC_REMOTE, ELAKKU_SYNC_TOKEN, ELAKKU_SYNC_KEY
+# and optionally ELAKKU_TELEGRAM_TOKEN, if the Telegram bot's token is set there rather than on the Admin page.
+on:
+  # GitHub starts scheduled runs late, sometimes by hours, and can drop one, so it is asked three times a day. The
+  # server searches once a day: the later runs find today's search done and end within seconds.
+  schedule:
+    - cron: "30 2 * * *"   # 08:00 IST
+    - cron: "30 6 * * *"   # 12:00 IST
+    - cron: "30 10 * * *"  # 16:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # lets the run ask GitHub for its signed token
+
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency: daily-search  # one run at a time: the fallback below writes to the storage
+    env:
+      URL: ${{ secrets.ELAKKU_URL || vars.ELAKKU_URL }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SECRET: ${{ secrets.ELAKKU_CRON_SECRET }}
+      ELAKKU_SYNC_REMOTE: ${{ secrets.ELAKKU_SYNC_REMOTE }}
+    steps:
+      - name: Find the server
+        id: check
+        run: |
+          # The Hugging Face Space when HF_TOKEN is set (deploy/huggingface/deploy.py), else Render.
+          if [ -z "$URL" ] && [ -n "$HF_TOKEN" ]; then
+            owner=$(curl -fsS -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/whoami-v2 | jq -r .name || true)
+            # Only a Space that exists: without one, the search stays on Render.
+            if [ -n "$owner" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/$owner/elakku"; then
+              URL="https://$(echo "$owner-elakku" | tr 'A-Z' 'a-z' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g').hf.space"
+            fi
+          fi
+          echo "URL=$URL" >> "$GITHUB_ENV"
+          if [ -n "$URL" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; echo "Server: $URL"
+          else echo "::notice::No server yet: add an ELAKKU_URL repository variable to search every day."; fi
+      - name: Wake Elakku and start the search
+        id: wake
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          # A fresh signed token for each request (they last only minutes), or the shared secret when one is set.
+          auth() {
+            if [ -n "$SECRET" ]; then echo "$SECRET"; return; fi
+            curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                 "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=elakku-daily-search" | jq -r .value
+          }
+          # A suspended Render service answers at once with this header: waking it can't help. Render emails the
+          # owner about the suspension itself, so this run only notes it and ends without a failure email each time.
+          if curl -sS -I --max-time 60 "$URL/healthz" | grep -qi '^x-render-routing: *suspend'; then
+            echo "suspended=true" >> "$GITHUB_OUTPUT"
+            if [ -n "$ELAKKU_SYNC_REMOTE" ]; then
+              echo "::warning::The Render service is suspended: the search runs here instead (next steps)."
+            else
+              echo "::warning::The Render service is suspended, so there is no search this time. To search from GitHub meanwhile, add the ELAKKU_SYNC_* secrets (see the top of this file). See docs/status-report.md, Needs you, item 0."
+            fi
+            exit 0
+          fi
+          # A sleeping server takes about a minute to wake: keep trying for up to 5 minutes, then start the search.
+          curl -fsS --retry 10 --retry-delay 30 --retry-all-errors --max-time 120 -o /dev/null "$URL/healthz"
+          curl -fsS --retry 3 --retry-delay 10 --retry-all-errors --max-time 60 \
+               -X POST -H "Authorization: Bearer $(auth)" "$URL/cron/daily"
+          echo
+          for i in $(seq 1 50); do
+            sleep 60
+            status=$(curl -fsS --retry 3 --retry-delay 10 --retry-all-errors --max-time 60 \
+                          -H "Authorization: Bearer $(auth)" "$URL/cron/daily")
+            echo "$status"
+            case "$status" in *'"running":false'*) exit 0 ;; esac
+          done
+          echo "::warning::The search was still running after 50 minutes."
+
+      # --- the fallback: only while Render has the server suspended, and only with the storage secrets ---------------
+      - uses: actions/checkout@v7
+        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+      - uses: actions/setup-python@v7
+        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install what the search needs (as in the Dockerfile)
+        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
+               fonts-dejavu-core fonts-liberation poppler-utils libreoffice-writer-nogui
+          pip install -q -r requirements.txt
+      - name: Search here and save to the storage
+        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        env:
+          ELAKKU_SYNC_TOKEN: ${{ secrets.ELAKKU_SYNC_TOKEN }}
+          ELAKKU_SYNC_KEY: ${{ secrets.ELAKKU_SYNC_KEY }}
+          ELAKKU_TELEGRAM_TOKEN: ${{ secrets.ELAKKU_TELEGRAM_TOKEN }}
+          ELAKKU_PUBLIC_URL: ${{ vars.ELAKKU_PUBLIC_URL }}
+          ELAKKU_HOSTED_ROOT: ${{ runner.temp }}/elakku
+          ELAKKU_RUN_DIR: ${{ runner.temp }}/elakku-run
+          ELAKKU_SYNC_HOLDER: github  # leaves the data alone while the online version is open on the laptop
+          TZ: Asia/Kolkata
+        run: |
+          mkdir -p "$ELAKKU_HOSTED_ROOT" "$ELAKKU_RUN_DIR"
+          python -m app.hosted restore
+          python -m app.hosted fallback   # the owner's account only; "fallback everyone" for all accounts
+      - name: Remove the data from this machine
+        if: always() && steps.wake.outputs.suspended == 'true'
+        run: rm -rf "${{ runner.temp }}/elakku" "${{ runner.temp }}/elakku-run"

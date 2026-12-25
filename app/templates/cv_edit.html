@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% set trail = [("/jobs", "Jobs"), ("/jobs/" ~ job.id, job.title ~ " at " ~ job.company), ("/cv/" ~ v.id, "CV v" ~ v.version)] %}
+{% block title %}Edit CV · {{ job.company }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% if saved %}<div class="notice good">Saved. Your PDF and DOCX files are updated{% if v.review_note and 'edited from' in v.review_note %} as a new version (v{{ v.version }}), because the version you edited was approved{% endif %}.</div>{% endif %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+{% if doc.draft %}<div class="notice">You have changes that aren't in your PDF yet. Click <b>Save</b> to update the files.</div>{% endif %}
+<div class="page-head">
+  <div><h1>Edit CV <span class="muted">· v{{ v.version }}</span></h1>
+    <p><a href="/jobs/{{ job.id }}">{{ job.title }} at {{ job.company }}</a> · {{ v.status|cv_label }}{% if latest and latest.id != v.id %} · <a href="/cv/{{ latest.id }}/edit">v{{ latest.version }} is newer</a>{% endif %}</p></div>
+  <div class="actions" style="margin:0">
+    <a class="btn ghost" href="/cv/{{ v.id }}">Review page</a>
+    {% if files.cv_1page_pdf %}<a class="btn ghost" href="/files/{{ files.cv_1page_pdf }}">1-page PDF</a>{% endif %}
+    {% if files.cv_2page_pdf %}<a class="btn ghost" href="/files/{{ files.cv_2page_pdf }}">2-page PDF</a>{% endif %}
+  </div>
+</div>
+
+<form id="cvform" method="post" action="/cv/{{ v.id }}/edit">
+<input type="hidden" name="pages" id="pages" value="{{ pages }}">
+<input type="hidden" name="order" value="{{ doc.sections|map(attribute='key')|join(',') }}">
+
+<div class="editor-bar panel">
+  <div class="bar-group">
+    <span class="small muted">Style</span>
+    {% for k, st in styles.items() %}<label class="pill"><input type="radio" name="style" value="{{ k }}" {{ 'checked' if doc.style == k }}>{{ st.label }}</label>{% endfor %}
+  </div>
+  <div class="bar-group">
+    <span class="small muted">Colour</span>
+    {% for name, hexv in accents.items() %}<label class="swatch" title="{{ name }}" style="--c: {{ hexv }}"><input type="radio" name="accent" value="{{ hexv }}" {{ 'checked' if doc.accent == hexv }}><span></span></label>{% endfor %}
+  </div>
+  <div class="bar-group">
+    <span class="small muted">Preview</span>
+    <button type="button" class="pill-btn {{ 'on' if pages == 2 }}" data-pages="2">Full CV</button>
+    <button type="button" class="pill-btn {{ 'on' if pages == 1 }}" data-pages="1">1-page ATS</button>
+    <span id="pagecount" class="small muted"></span>
+  </div>
+  <div class="bar-group right">
+    <button name="action" value="fit" class="secondary" title="Take the least important lines off the 1-page CV until it fits">Fit 1 page</button>
+    <button name="action" value="save">Save</button>
+  </div>
+</div>
+
+<div id="kwmatch" class="panel small kwmatch" hidden></div>
+
+<div class="mobile-tabs"><button type="button" class="pill-btn on" data-tab="edit">Edit</button><button type="button" class="pill-btn" data-tab="preview">Preview</button></div>
+
+<div class="editor">
+<div class="edit-pane">
+
+  <div class="panel ai-box">
+    <h3>Ask for a change <span class="small muted">{{ ai.message }}</span></h3>
+    <textarea id="ai-request" rows="2" placeholder="e.g. Make the summary shorter and more specific to Purchase and Inventory · Make bullet 2 at Acme sound stronger" {{ 'disabled' if not ai.available }}></textarea>
+    <div class="actions"><button type="button" id="ai-go" {{ 'disabled' if not ai.available }}>Suggest changes</button><span id="ai-status" class="small muted"></span></div>
+    {% set ai_left = request.headers.get('x-elakku-ai-left') if hosted else none %}
+    {% if ai_left is not none %}<div class="small muted">{{ ai_left }} AI request{{ 's' if ai_left != '1' }} left this month.</div>{% endif %}
+    <div id="ai-results"></div>
+  </div>
+
+  <details class="panel" open>
+    <summary><b>Header</b></summary>
+    <label>Name</label><input name="header.name" value="{{ doc.header.name }}">
+    <label>Headline (shown under your name; your job title in Experience stays as it is)</label><input name="header.headline" value="{{ doc.header.headline }}">
+    <label>Contact line</label><input name="header.contact" value="{{ doc.header.contact }}">
+    <label>Links line</label><input name="header.links" value="{{ doc.header.links }}">
+  </details>
+
+  {% for s in doc.sections %}{% set si = loop.index0 %}
+  <details class="panel section-edit" {{ 'open' if s.key in ('summary', 'experience') }}>
+    <summary>
+      <b>{{ s.title }}</b>
+      <span class="sec-tools">
+        <label class="small"><input type="checkbox" name="s.{{ si }}.visible" {{ 'checked' if s.visible }}> show</label>
+        <button name="action" value="move:{{ s.key }}:-1" class="ghost" title="Move up" {{ 'disabled' if loop.first }}>↑</button>
+        <button name="action" value="move:{{ s.key }}:1" class="ghost" title="Move down" {{ 'disabled' if loop.last }}>↓</button>
+      </span>
+    </summary>
+    <label>Section title</label><input name="s.{{ si }}.title" value="{{ s.title }}">
+    {% if s.key == 'summary' %}
+      <label>Summary <span class="muted">(2 to 3 sentences reads best)</span></label>
+      <textarea name="s.{{ si }}.text" rows="5">{{ s.text }}</textarea>
+    {% elif s.key == 'skills' %}
+      {% for g in s.groups %}{% set gi = loop.index0 %}
+        <div class="grid2">
+          <div><label>Group name</label><input name="s.{{ si }}.g.{{ gi }}.name" value="{{ g.name }}"></div>
+          <div><label>Skills (comma separated)</label><input name="s.{{ si }}.g.{{ gi }}.items" value="{{ g['items']|map(attribute='text')|join(', ') }}"></div>
+        </div>
+      {% endfor %}
+    {% elif s.key == 'experience' %}
+      {% for j in s['items'] %}{% set ji = loop.index0 %}
+      <div class="job-edit">
+        <div class="grid2">
+          <div><label>Job title</label><input name="s.{{ si }}.j.{{ ji }}.title" value="{{ j.title }}"></div>
+          <div><label>Company</label><input name="s.{{ si }}.j.{{ ji }}.company" value="{{ j.company }}"></div>
+          <div><label>Location</label><input name="s.{{ si }}.j.{{ ji }}.location" value="{{ j.location }}"></div>
+          <div><label>Dates</label><input name="s.{{ si }}.j.{{ ji }}.dates" value="{{ j.dates }}"></div>
+        </div>
+        <label>Bullets</label>
+        {% for b in j.bullets %}{% set bi = loop.index0 %}
+        <div class="bullet-edit {{ '' if b.visible else 'hidden-item' }}">
+          <textarea name="s.{{ si }}.j.{{ ji }}.b.{{ bi }}.text" rows="2">{{ b.text }}</textarea>
+          <div class="bullet-tools small">
+            <label><input type="checkbox" name="s.{{ si }}.j.{{ ji }}.b.{{ bi }}.visible" {{ 'checked' if b.visible }}> show</label>
+            <label><input type="checkbox" name="s.{{ si }}.j.{{ ji }}.b.{{ bi }}.onepage" {{ 'checked' if b.onepage }}> on 1-page</label>
+            <label><input type="checkbox" name="s.{{ si }}.j.{{ ji }}.b.{{ bi }}.delete"> delete</label>
+            <button name="action" value="bmove:{{ ji }}:{{ bi }}:-1" class="ghost" {{ 'disabled' if loop.first }}>↑</button>
+            <button name="action" value="bmove:{{ ji }}:{{ bi }}:1" class="ghost" {{ 'disabled' if loop.last }}>↓</button>
+          </div>
+        </div>
+        {% endfor %}
+        <label>Add a bullet <span class="muted">(your own words; keep it true)</span></label>
+        <textarea name="s.{{ si }}.j.{{ ji }}.new" rows="2" placeholder="e.g. Built a mail approval step for purchase requisitions"></textarea>
+      </div>
+      {% endfor %}
+    {% elif s.key == 'projects' %}
+      {% for p in s['items'] %}{% set pi = loop.index0 %}
+      <div class="bullet-edit {{ '' if p.visible else 'hidden-item' }}">
+        <div class="grid2">
+          <div><label>Project</label><input name="s.{{ si }}.p.{{ pi }}.name" value="{{ p.name }}"></div>
+          <div><label>Where</label><input name="s.{{ si }}.p.{{ pi }}.where" value="{{ p.where }}"></div>
+        </div>
+        <label>Description</label><textarea name="s.{{ si }}.p.{{ pi }}.summary" rows="2">{{ p.summary }}</textarea>
+        <div class="bullet-tools small">
+          <label><input type="checkbox" name="s.{{ si }}.p.{{ pi }}.visible" {{ 'checked' if p.visible }}> show</label>
+          <label><input type="checkbox" name="s.{{ si }}.p.{{ pi }}.onepage" {{ 'checked' if p.onepage }}> on 1-page</label>
+          <label><input type="checkbox" name="s.{{ si }}.p.{{ pi }}.delete"> delete</label>
+        </div>
+      </div>
+      {% endfor %}
+    {% elif s.key == 'education' %}
+      {% for e in s['items'] %}{% set ei = loop.index0 %}
+      <div class="grid2">
+        <div><label>Degree</label><input name="s.{{ si }}.e.{{ ei }}.degree" value="{{ e.degree }}"></div>
+        <div><label>Institution</label><input name="s.{{ si }}.e.{{ ei }}.institution" value="{{ e.institution }}"></div>
+        <div><label>Years</label><input name="s.{{ si }}.e.{{ ei }}.years" value="{{ e.years }}"></div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <label>One per line</label><textarea name="s.{{ si }}.items" rows="3">{{ s['items']|join('\n') }}</textarea>
+      {% if s.key == 'certifications' %}<label class="small"><input type="checkbox" name="s.{{ si }}.onepage" {{ 'checked' if s.onepage }} style="width:auto"> include on the 1-page CV</label>{% endif %}
+    {% endif %}
+  </details>
+  {% endfor %}
+  <div class="actions"><button name="action" value="save">Save</button><span class="small muted">Saving updates the PDF and DOCX. Edits to an approved CV become a new version.</span></div>
+</div>
+
+<div class="preview-pane">
+  <iframe id="preview" title="CV preview" src="/cv/{{ v.id }}/preview?pages={{ pages }}"></iframe>
+</div>
+</div>
+</form>
+
+<script>
+(() => {
+  const form = document.getElementById("cvform"), frame = document.getElementById("preview");
+  const pagesInput = document.getElementById("pages"), countEl = document.getElementById("pagecount");
+  let timer, countTimer;
+  async function refresh() {
+    const r = await fetch("/cv/{{ v.id }}/preview", {method: "POST", body: new FormData(form)});
+    const y = frame.contentWindow ? frame.contentWindow.scrollY : 0;
+    frame.srcdoc = await r.text();
+    frame.onload = () => frame.contentWindow.scrollTo(0, y);
+  }
+  async function count() {
+    countEl.textContent = "counting pages…";
+    const r = await fetch("/cv/{{ v.id }}/pagecount", {method: "POST", body: new FormData(form)});
+    const c = await r.json();
+    const one = c["1"] <= 1 ? "1-page ✓" : `1-page: ${c["1"]} pages ✗`;
+    countEl.textContent = `${one} · full: ${c["2"]} page${c["2"] > 1 ? "s" : ""}`;
+    showMatch(c.match);
+  }
+  // Keyword match against the job: what portals' keyword scans see on this version.
+  const kw = document.getElementById("kwmatch");
+  function showMatch(m) {
+    if (!m || m.score === null) { kw.hidden = true; return; }
+    const chips = (xs, cls) => xs.map(x => `<span class="chip ${cls}">${x}</span>`).join(" ");
+    kw.hidden = false;
+    kw.innerHTML = `<b>Keyword match ${m.score}%</b> <span class="muted">(${m.found.length} of ${m.found.length + m.add.length + m.lack.length} skills the job asks for, on the ${pagesInput.value === "1" ? "1-page" : "full"} CV)</span>`
+      + (m.add.length ? `<div>In your profile but not on this CV, add where true: ${chips(m.add, "warn")}</div>` : "")
+      + (m.lack.length ? `<div class="muted">Not in your profile, so never added: ${chips(m.lack, "")}</div>` : "")
+      + (!m.add.length && !m.lack.length ? `<div class="ok">Every skill the job asks for is on this CV.</div>` : "");
+  }
+  const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 450); clearTimeout(countTimer); countTimer = setTimeout(count, 1800); };
+  form.addEventListener("input", soon);
+  form.addEventListener("change", soon);
+  document.querySelectorAll("[data-pages]").forEach(b => b.addEventListener("click", () => {
+    pagesInput.value = b.dataset.pages;
+    document.querySelectorAll("[data-pages]").forEach(x => x.classList.toggle("on", x === b));
+    refresh(); count();
+  }));
+  document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => {
+    document.body.dataset.tab = b.dataset.tab;
+    document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  }));
+  count();
+
+  // Keep the sticky bar under the top bar and the preview under the sticky bar, whatever their height.
+  const topbar = document.querySelector(".topbar"), bar = document.querySelector(".editor-bar");
+  const place = () => {
+    const t = topbar ? topbar.offsetHeight : 0;
+    document.documentElement.style.setProperty("--bar-top", t + "px");
+    document.documentElement.style.setProperty("--pane-top", (t + bar.offsetHeight + 12) + "px");
+  };
+  place(); addEventListener("resize", place);
+
+  // AI suggestions: shown for review, applied to the form only when you accept them.
+  const go = document.getElementById("ai-go"), out = document.getElementById("ai-results"), st = document.getElementById("ai-status");
+  const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  go && go.addEventListener("click", async () => {
+    const fd = new FormData(form); fd.append("request", document.getElementById("ai-request").value);
+    go.disabled = true; st.textContent = "{{ 'Thinking…' if hosted else 'Thinking on your laptop…' }} (can take up to a minute)"; out.innerHTML = "";
+    try {
+      const r = await (await fetch("/cv/{{ v.id }}/ai", {method: "POST", body: fd})).json();
+      st.textContent = r.message || "";
+      out.innerHTML = (r.changes || []).map((c, i) => `
+        <div class="suggestion">
+          <div class="small"><b>${esc(c.label)}</b>${c.why ? " · " + esc(c.why) : ""}</div>
+          <div class="old small">${esc(c.old)}</div>
+          <div class="new small">${esc(c.new)}</div>
+          ${c.warnings.length ? `<div class="warn small">⚠ ${c.warnings.map(esc).join("; ")}</div>` : ""}
+          <div class="actions"><button type="button" class="copy" data-apply="${i}">Use this</button><button type="button" class="ghost small" data-skip="${i}">Skip</button></div>
+        </div>`).join("");
+      out.querySelectorAll("[data-apply]").forEach(b => b.addEventListener("click", () => {
+        const c = r.changes[+b.dataset.apply];
+        const el = form.elements[c.id]; if (el) { el.value = c.new; el.closest("details").open = true; }
+        b.closest(".suggestion").remove(); soon();
+      }));
+      out.querySelectorAll("[data-skip]").forEach(b => b.addEventListener("click", () => b.closest(".suggestion").remove()));
+    } catch (e) { st.textContent = "Something went wrong. Try again."; }
+    go.disabled = false;
+  });
+})();
+</script>
+{% endblock %}

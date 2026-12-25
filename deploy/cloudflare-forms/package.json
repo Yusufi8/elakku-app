@@ -1,0 +1,9 @@
+{
+  "name": "elakku-forms",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Fills (and, after your approval, submits) a company's application form for the online Elakku.",
+  "scripts": { "deploy": "wrangler deploy" },
+  "dependencies": { "@cloudflare/playwright": "^1.0.0" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

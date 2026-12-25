@@ -1,0 +1,20 @@
+{% extends "page.html" %}
+{% block title %}Refunds and cancellation · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel prose">
+<h1>Refunds and cancellation</h1>
+<ul>
+  <li><b>Nothing renews automatically.</b> A Pro pass is a one-off payment for a fixed number of days. There is no
+    subscription, so there is nothing to cancel, and we never charge you again unless you buy another pass.</li>
+  <li><b>Full refund within {{ refund_days }} days</b> of paying, for any reason: open Account and privacy → Plan, and press
+    Refund next to the payment. Pro ends when the refund is made.</li>
+  <li>After {{ refund_days }} days, write to {% if contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}us{% endif %}
+    if something went wrong (for example the service was down for a long time); we'll refund the unused part fairly.</li>
+  <li>Refunds go back to the same UPI account, card or bank you paid with, through Razorpay. They usually arrive in
+    5 to 7 working days.</li>
+  <li>If a payment left your account but Pro didn't start, Razorpay also tells us directly and Pro starts as soon as we
+    hear, usually within minutes. If it hasn't started within a day, write to us and we'll sort it out or refund it.</li>
+  <li>Deleting your account doesn't cancel a refund you're due: ask for it first, or write to us.</li>
+</ul>
+</div>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score_badge, jobs_views with context %}
+{% block title %}Jobs · {{ app_name }}{% endblock %}
+{% block content %}
+{{ jobs_views('cards') }}
+<div class="sw-head">
+  <div>
+    <h1>Today's jobs</h1>
+    <p class="small muted" id="sw-count" aria-live="polite">{% if cards %}{{ cards|length }} to go{% endif %}</p>
+  </div>
+  <div class="sw-tally small">
+    <span class="chip ok" title="CVs approved today">✓ {{ progress.yes }} yes</span>
+    <span class="chip" title="Jobs set aside today">✗ {{ progress.no }} no</span>
+    <a class="chip" href="/approve#send" title="Approved CVs waiting for you to send">Ready to send: {{ progress.ready }}</a>
+  </div>
+</div>
+
+{% if missing %}
+<details class="sw-missing card" id="missing">
+  <summary><b>{{ missing|length }} job{{ 's' if missing|length != 1 }} without details</b>
+    <span class="small muted">from your alert emails: only a title and company so far</span></summary>
+  <p class="small">Open one, then press <b>Save</b> in the {{ app_name }} browser extension: the full job text and its
+    apply link come in, and it joins your cards. LinkedIn and Indeed only show their jobs in your own browser.</p>
+  <ul class="sw-missing-list">{% for j in missing[:30] %}
+    <li><a href="{{ j.job_url }}" target="_blank" rel="noopener">{{ j.title }}</a> <span class="small muted">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</span></li>{% endfor %}</ul>
+  {% if missing|length > 30 %}<p class="small muted">The newest 30 are shown; the rest are under <a href="/jobs">Jobs</a>.</p>{% endif %}
+</details>
+{% endif %}
+
+<p class="sw-help small muted">Swipe right for Yes, left for No, down for Later, up to see the CV. Or use the buttons, or the arrow keys.
+  {% if auto_email %}Yes approves the CV; a job that applies by email is then sent at once (you turned that on in
+  Settings). Form and job-site jobs wait under Ready to send.{% else %}Nothing is sent to employers: Yes approves the CV,
+  and the job waits under Ready to send.{% endif %}</p>
+
+<div class="sw-deck" id="sw-deck" aria-label="Job cards">
+  {% for c in cards %}{% set j = c.job %}{% set w = c.why %}
+  <article class="sw-card" tabindex="-1" data-id="{{ j.id }}" data-step="{{ c.step[0] }}" data-title="{{ j.title }} at {{ j.company }}"
+           data-cv="{{ c.cv.id if c.cv else '' }}" data-apply-url="{{ c.apply.url }}" data-apply-label="{{ c.apply.label }}"
+           data-apply-tab="{{ 'yes' if c.apply.new_tab }}" aria-label="{{ j.title }} at {{ j.company }}"{% if not loop.first %} hidden{% endif %}>
+    <span class="sw-stamp yes" aria-hidden="true">YES</span><span class="sw-stamp no" aria-hidden="true">NO</span><span class="sw-stamp later" aria-hidden="true">LATER</span>
+    <div class="sw-top">
+      <div class="sw-score">{{ score_badge(j.score) }}<span class="small">{{ j.recommendation|verdict }}</span></div>
+      <span class="chip">{{ c.channel }}</span>
+    </div>
+    <h2 class="sw-title">{{ j.title_en or j.title }}</h2>{% if j.title_en %}<div class="small muted">Posted as: {{ j.title }}</div>{% endif %}
+    <div class="sw-company">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</div>
+    <div class="sw-facts">
+      {% if j|salary %}<span class="fact money">{{ j|salary }}</span>{% endif %}
+      {% if j.posted_date %}<span class="fact">{{ j.posted_date|posted }}</span>{% endif %}
+    </div>
+    <ul class="sw-why">
+      {% if w.asked %}<li class="{{ 'good' if w.covered * 10 >= w.asked * 7 else 'warnline' }}"><b>Covers {{ w.covered }} of the {{ w.asked }} skill{{ 's' if w.asked != 1 }} this job asks for</b></li>{% endif %}
+      {% if meaning_level(j) and 'not enough' not in meaning_level(j) %}<li class="{{ 'good' if 'close' in meaning_level(j) else '' }}"><b>By meaning:</b> {{ meaning_level(j) }}</li>{% endif %}
+      {% if w.have %}<li class="good"><b>You have:</b> {{ w.have|skills }}</li>{% endif %}
+      {% if w.missing %}<li class="bad"><b>They want, you don't list:</b> {{ w.missing|skills }}</li>{% endif %}
+      {% if w.place %}<li>{{ w.place }}</li>{% endif %}
+      {% if w.visa %}<li>{{ w.visa }}</li>{% endif %}
+      {% for b in w.blockers %}<li class="bad">{{ b }}</li>{% endfor %}
+      {% for f in c.flags %}<li class="{{ 'bad' if f.level == 'bad' else 'warnline' }}">⚠ {{ f.text }}</li>{% endfor %}
+    </ul>
+    {% if c.learned %}<p class="sw-learned small">↓ Lower in your deck because {{ c.learned|join('; ') }}.</p>{% endif %}
+    <p class="sw-step small">{% if c.step[0] == 'review' %}<b>CV ready.</b> Look at it (swipe up), then Yes: you can apply right away{% if c.apply.new_tab %} on {{ c.channel }}{% endif %}.
+      {% elif c.step[0] == 'cv' %}<b>No CV yet.</b> Yes makes the CV for this job, then you check it.
+      {% else %}<b>CV approved.</b> Open the job to apply.{% endif %}</p>
+    {% if c.readback %}<p class="sw-learned small warnline">⚠ A hiring system would misread this CV: {{ c.readback[0] }}{% if c.readback|length > 1 %} (and {{ c.readback|length - 1 }} more){% endif %}</p>{% endif %}
+    {% if c.cv %}{% set ai = c.ai %}
+    <p class="sw-ai-chip small">{% if ai and ai.status == 'done' and not ai.undone %}<span class="chip ok">✨ Tailored to this job: {{ ai.changes|length }} line{{ 's' if ai.changes|length != 1 }}</span>
+      {% else %}<span class="chip">Made from your profile{{ ', not tailored' if c.step[0] == 'review' }}</span>{% endif %}</p>
+    {% endif %}
+    <div class="sw-links small">
+      <button type="button" class="ghost" data-open="details">Job details</button>
+      {% if c.cv %}<button type="button" class="ghost" data-open="cv">See the CV</button>{% endif %}
+      <a href="/jobs/{{ j.id }}">Open the job page</a>
+    </div>
+    {% if c.cv %}{% set ai = c.ai %}
+    <template class="sw-ai" data-new='{{ (ai.changes|map(attribute="new")|list if ai and ai.status == "done" and not ai.undone else [])|tojson }}'>
+      {% if ai and ai.status == 'done' and not ai.undone %}
+      <div class="sw-ai-box">
+        <b>What the AI changed for this job</b> <span class="small muted">{{ ai.model }} · {{ ai.at|replace('T', ' ') }}</span>
+        <ol class="sw-changes">{% for ch in ai.changes %}<li><b>{{ ch.label }}</b>
+          <div class="sw-old"><span class="small muted">Before:</span> {{ ch.old }}</div>
+          <div class="sw-new"><span class="small muted">Now:</span> {{ ch.new }}</div>
+          <div class="small muted">{% if ch.why %}Matches: {{ ch.why }}{% endif %}{% if ch.source %} · From your profile: {{ ch.source }}{% endif %}</div></li>{% endfor %}</ol>
+        {% if ai.left_out %}<p class="small muted">{{ ai.left_out|length }} more suggestion{{ 's were' if ai.left_out|length != 1 else ' was' }} left out because the checks found a problem (for example: {{ ai.left_out[0].why }}).</p>{% endif %}
+        {% if c.step[0] == 'review' %}<button type="button" class="secondary" data-untailor="{{ c.cv.id }}">Use it without the AI changes</button>{% endif %}
+      </div>
+      {% elif c.step[0] == 'review' %}
+      <div class="sw-ai-box">
+        {% if ai and ai.message %}<p class="small">{{ ai.message }}</p>{% else %}<p class="small">This CV is made only from your profile facts. The AI can reword it toward this job; only changes that pass the profile check are kept.</p>{% endif %}
+        <button type="button" class="secondary" data-tailor="{{ j.id }}">{{ 'Tailor it again with AI' if ai else 'Tailor it now with AI' }}</button>
+      </div>
+      {% endif %}
+    </template>
+    {% endif %}
+    <template class="sw-details">
+      <h2>{{ j.title }}</h2>
+      <p class="muted">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}{% if j|salary %} · {{ j|salary }}{% endif %}</p>
+      <h3>Why it scored {{ j.score }}</h3>
+      <ul class="sw-criteria">{% for cr in w.criteria %}<li><b>{{ cr.name }}</b> <span class="muted">{{ cr.points|round|int }}/{{ cr.max_points }}</span>
+        {% if cr.reasons %}<br><span class="small">{{ cr.reasons|join(' ') }}</span>{% endif %}</li>{% endfor %}</ul>
+      <h3>The job description</h3>
+      <div class="sw-jd">{{ (j.description or 'No description saved.')[:6000] }}</div>
+    </template>
+  </article>
+  {% endfor %}
+  <div class="sw-empty" id="sw-empty"{% if cards %} hidden{% endif %}>
+    <h2>That's everything for today</h2>
+    <p class="muted">New jobs arrive with the next daily search. Jobs you said Later to come back tomorrow.</p>
+    <p><a class="btn" href="/approve#send">Send the ready ones</a> <a class="btn secondary" href="/">Back to Today</a></p>
+  </div>
+</div>
+
+<div class="sw-bar" id="sw-bar"{% if not cards %} hidden{% endif %}>
+  <button type="button" class="sw-btn no" data-act="no" aria-label="No"><span aria-hidden="true">✗</span> No</button>
+  <button type="button" class="sw-btn later" data-act="later" aria-label="Later"><span aria-hidden="true">⏱</span> Later</button>
+  <button type="button" class="sw-btn cv" data-act="cv" aria-label="See the CV"><span aria-hidden="true">📄</span> CV</button>
+  <button type="button" class="sw-btn yes" data-act="yes" aria-label="Yes"><span aria-hidden="true">✓</span> <span class="sw-yes-label">Yes</span></button>
+</div>
+
+<div class="sw-toast" id="sw-toast" role="status" aria-live="polite" hidden>
+  <span class="sw-toast-text"></span>
+  <div class="sw-reasons" hidden><span class="small muted">Why? {{ app_name }} learns from this:</span>
+    {% for r in reasons %}<button type="button" class="pill-btn" data-reason="{{ r }}">{{ r }}</button>{% endfor %}</div>
+  <a class="btn sw-apply" hidden></a>
+  <button type="button" class="secondary sw-undo">Undo</button>
+</div>
+
+<dialog class="sw-sheet" id="sw-sheet" aria-label="Details">
+  <div class="sw-sheet-head"><b class="sw-sheet-title"></b><button type="button" class="ghost sw-close" aria-label="Close">✕ Close</button></div>
+  <div class="sw-sheet-body"></div>
+</dialog>
+<p class="small muted sw-more" id="all">Every job, with search and filters: <a href="/jobs">List</a>. CVs waiting for you:
+  <a href="/approve">Approve</a>. What you've sent: <a href="/tracker">Applications</a>.</p>
+<script src="/static/swipe.js?v={{ asset_v }}" defer></script>
+{% endblock %}

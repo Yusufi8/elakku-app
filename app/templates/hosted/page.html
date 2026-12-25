@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <meta name="theme-color" content="#2f5bd3">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="hosted-page">
+<a class="skip-link" href="#main">Skip to the page</a>
+<header class="hosted-top">
+  <a class="brand" href="/"><span class="logo">{{ app_name[:1] }}</span>{{ app_name }}</a>
+  <nav class="small">{% if user %}<a href="/">Open my jobs</a>{% else %}<a href="/login">Sign in</a>{% endif %}</nav>
+</header>
+{% if notice %}<div class="site-notice" role="status">{{ notice }}</div>{% endif %}
+<main id="main" tabindex="-1" class="{% block width %}narrow{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+<footer class="hosted-foot small muted">
+  {% if billing_on %}<a href="/pricing">Pricing</a> · <a href="/refunds">Refunds</a> · {% endif %}<a href="/privacy">Privacy</a> ·
+  <a href="/terms">Terms</a> · <a href="/contact">Contact</a>
+</footer>
+</body>
+</html>

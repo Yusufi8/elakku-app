@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Resumes · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Resume workspace</h1>
+<div class="panel">
+  <p>Your <a href="/profile">master profile</a> is the fact library. The three base CVs present the same facts with a different
+    emphasis; tailored CVs start from one of them and reorder your real experience for a specific job.</p>
+  <ul>{% for k, b in bases.items() %}<li><b>{{ b.label }}</b>: headline "{{ b.headline }}". {{ b.closing }}</li>{% endfor %}</ul>
+  <form method="post" action="/resumes/base" onsubmit="this.querySelector('button').textContent='Generating… (about 40 seconds)'">
+    <button>{{ 'Regenerate' if base_files else 'Generate' }} the base CVs (1-page and 2-page, DOCX + PDF)</button>
+  </form>
+  {% if base_files %}
+  <div class="small" style="margin-top:10px">{% for f in base_files %}{% if f.endswith('.pdf') or f.endswith('.docx') %}<a href="/files/base/{{ f }}">{{ f }}</a><br>{% endif %}{% endfor %}</div>
+  {% endif %}
+</div>
+
+<h2>Tailored CVs</h2>
+<div class="table-wrap"><table>
+  <tr><th>Job</th><th>Version</th><th>Base CV</th><th>Created</th><th>Status</th></tr>
+  {% for v in versions %}
+  <tr>
+    <td><a href="/jobs/{{ v.job.id }}">{{ v.job.title }}</a><div class="muted small">{{ v.job.company }}</div></td>
+    <td><a href="/cv/{{ v.id }}">v{{ v.version }}</a></td>
+    <td class="small">{{ bases[v.base_key].label }}</td>
+    <td class="small">{{ v.created_at.strftime('%d %b %Y %H:%M') }}</td>
+    <td class="{{ 'ok' if v.status == 'Approved' else ('muted' if v.status == 'Superseded' else ('bad' if v.status == 'Rejected' else 'warn')) }}">{{ v.status|cv_label }}{% if v.version == v.job.cv_versions[0].version %} <span class="chip ok">Latest</span>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">None yet. Open a job and click "Generate tailored CV and cover letter".</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

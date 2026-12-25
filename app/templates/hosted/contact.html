@@ -1,0 +1,15 @@
+{% extends "page.html" %}
+{% block title %}Contact · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel prose">
+<h1>Contact</h1>
+<dl class="kv">
+  <dt>Run by</dt><dd>{{ operator }}</dd>
+  {% if address %}<dt>Address</dt><dd>{{ address }}</dd>{% endif %}
+  {% if contact %}<dt>Email</dt><dd><a href="mailto:{{ contact }}">{{ contact }}</a></dd>{% endif %}
+</dl>
+<p class="small">For questions, corrections or complaints about your personal data, the quickest way is
+  {% if user %}<a href="/account#data-requests">Account and privacy → Ask about your data</a>{% else %}the form on your account page{% endif %}:
+  it's recorded and you see our answer there. We aim to reply within 7 days.</p>
+</div>
+{% endblock %}

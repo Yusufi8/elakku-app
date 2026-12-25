@@ -1,0 +1,51 @@
+# The whole online version on one server: HTTPS front door, Elakku, the daily scheduler and local AI.
+#   cd deploy && cp .env.example .env && nano .env && docker compose up -d --build
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      ELAKKU_DOMAIN: ${ELAKKU_DOMAIN:-${JOBPILOT_DOMAIN:-}}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [elakku]
+
+  elakku:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    volumes:
+      - elakku_data:/srv/elakku
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 30s
+      timeout: 5s
+
+  scheduler:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      OLLAMA_URL: http://ollama:11434
+    command: ["python", "-m", "app.hosted", "scheduler"]
+    volumes:
+      - elakku_data:/srv/elakku
+      - ./rclone:/home/elakku/.config/rclone:ro
+
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  caddy_data:
+  caddy_config:
+  elakku_data:
+    name: deploy_jobpilot_data  # the volume made before the rename: same data
+  ollama_models:

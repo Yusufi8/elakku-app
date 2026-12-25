@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}More · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>More</h1>
+{% macro row(href, ico, title, text) -%}
+  <a class="menu-row" href="{{ href }}">{{ icon(ico) }}<span><b>{{ title }}</b><span class="small muted">{{ text }}</span></span></a>
+{%- endmacro %}
+<h2 class="menu-title">You</h2>
+<div class="menu">
+  {{ row('/profile', 'profile', 'My profile', 'The facts every CV is built from') }}
+  {{ row('/resumes', 'cv', 'CVs', 'Your base CVs and every tailored one') }}
+  {{ row('/stories', 'pen', 'Interview stories', 'Your answers to the usual questions; practise them in Telegram') }}
+  {{ row('/profile/numbers', 'insights', 'Numbers in your CV', 'Real figures for your CV lines: recruiters look for them first') }}
+  {{ row('/network', 'profile', 'People you know', 'Your LinkedIn connections at each job\'s company, for referrals') }}
+</div>
+<h2 class="menu-title">Find</h2>
+<div class="menu">
+  {{ row('/discovery', 'radar', 'Job search', 'Run a search, choose sites and companies to watch') }}
+  {{ row('/jobs/new', 'plus', 'Add a job', 'Paste a link or a job description') }}
+  {{ row('/pitch', 'send', 'Pitch a company', 'Write to a company that has no opening yet') }}
+</div>
+<h2 class="menu-title">Results</h2>
+<div class="menu">
+  {{ row('/insights', 'insights', 'Insights', 'What gets replies: by score, timing, site, CV and country') }}
+  {{ row('/offers', 'offer', 'Offers', 'Compare offers and your monthly take-home pay') }}
+</div>
+<h2 class="menu-title">Settings</h2>
+<div class="menu">
+  {{ row('/connections#sending', 'send', 'Sending and automation', 'What ' ~ app_name ~ ' does by itself, your weekly goal and apply bar') }}
+  {{ row('/connections', 'link', 'Connections', ('Forward job emails' if hosted else 'Gmail') ~ ', Telegram, calendar, AI') }}
+  {{ row('/tools', 'pen', 'Apply tools', 'The browser extension: save and fill job forms') }}
+  {% if hosted %}{{ row('/account', 'profile', 'Account and privacy', 'Password, download your data, delete your account') }}
+  {% else %}{{ row('/connections#devices', 'phone', 'Your devices', 'Use ' ~ app_name ~ ' on your phone and other computers') }}{% endif %}
+</div>
+<div class="menu menu-theme">
+  <div class="menu-row">{{ icon('pen') }}<span><b>Colours</b><span class="small muted">Auto follows your phone or computer</span></span></div>
+  <div class="theme-switch" role="group" aria-label="Colours"><button type="button" data-theme-set="light">☀️ Light</button><button type="button" data-theme-set="dark">🌙 Dark</button><button type="button" data-theme-set="">Auto</button></div>
+</div>
+{% if remote %}
+<form method="post" action="/logout" class="menu">
+  <button class="menu-row plain">{{ icon('logout') }}<span><b>Sign out</b><span class="small muted">On this device only</span></span></button>
+</form>
+{% endif %}
+<p class="small muted">{% if hosted %}Your data is private to your account. <a href="/privacy">Privacy</a>.{% else %}{{ app_name }} runs on your own laptop.{% endif %} Nothing is sent or submitted without your OK.</p>
+{% endblock %}

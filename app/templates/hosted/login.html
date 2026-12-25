@@ -1,0 +1,17 @@
+{% extends "page.html" %}
+{% block title %}Sign in · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>Sign in</h1>
+  {% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Email</label><input name="email" type="email" value="{{ email or '' }}" autocomplete="username" required autofocus>
+    <label>Password</label><div class="password"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="ghost" data-show-password aria-label="Show password">Show</button></div>
+    <div class="actions"><button>Sign in</button></div>
+  </form>
+  <p class="small muted">New here? {{ app_name }} is invite-only for now. If you have an invite code, <a href="/signup">create your account</a>.</p>
+  <p class="small muted"><a href="/forgot">Forgot password?</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "page.html" %}
+{% block title %}Set a new password · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="panel">
+  <h1>Set a new password</h1>
+  {% if valid %}
+  {% if error %}<div class="notice">{{ error }}</div>{% endif %}
+  <form method="post" action="/reset">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label>New password (at least {{ min_password }} characters)</label><div class="password"><input name="password" type="password" minlength="{{ min_password }}" autocomplete="new-password" required autofocus><button type="button" class="ghost" data-show-password aria-label="Show password">Show</button></div>
+    <label>New password again</label><div class="password"><input name="confirm" type="password" minlength="{{ min_password }}" autocomplete="new-password" required><button type="button" class="ghost" data-show-password aria-label="Show password">Show</button></div>
+    <div class="actions"><button>Set password and sign in</button></div>
+  </form>
+  <p class="small muted">Every other device is signed out.</p>
+  {% else %}
+  <div class="notice">That link has expired or was already used.</div>
+  <p class="small muted"><a href="/forgot">Ask for a new link</a>, or <a href="/login">sign in</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{# Shared CV markup. Real text in a single reading order, standard headings: job systems (ATS) read it cleanly. #}
+{% macro fonts(base) -%}
+@font-face { font-family: "Lato"; src: url("{{ base }}/Lato-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Lato"; src: url("{{ base }}/Lato-Italic.ttf"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "Lato"; src: url("{{ base }}/Lato-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Lato"; src: url("{{ base }}/Lato-Black.ttf"); font-weight: 900; }
+@font-face { font-family: "Libre Baskerville"; src: url("{{ base }}/LibreBaskerville-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Libre Baskerville"; src: url("{{ base }}/LibreBaskerville-Bold.ttf"); font-weight: 700; }
+{%- endmacro %}
+
+{% macro screen_css(for_print) -%}
+{% if not for_print %}
+html { background: #e9ecf1; }
+body { margin: 0; padding: 18px 0; }
+.page { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: var(--margin);
+  box-shadow: 0 2px 12px rgba(0,0,0,.18); box-sizing: border-box;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(297mm - 1px), #c9ced8 calc(297mm - 1px), #c9ced8 297mm); }
+@media (max-width: 820px) { body { padding: 0; } .page { width: 100%; min-height: 0; box-shadow: none; padding: 18px; background-image: none; } }
+{% else %}
+.page { padding: 0; }
+{% endif %}
+{%- endmacro %}
+
+{% macro section(s) -%}
+<section class="sec sec-{{ s.key }}">
+  <h2>{{ s.title }}</h2>
+  {% if s.key == 'summary' %}<p class="summary">{{ s.text }}</p>
+  {% elif s.key == 'skills' %}
+    <table class="skills">{% for g in s.groups %}<tr><th>{{ g.name }}</th><td>{{ g['items']|join(' · ') }}</td></tr>{% endfor %}</table>
+  {% elif s.key == 'experience' %}
+    {% for j in s['items'] %}
+    <div class="job">
+      <div class="row"><span class="role">{{ j.title }}</span><span class="dates">{{ j.dates }}</span></div>
+      <div class="org">{{ j.company }}{% if j.location %} · {{ j.location }}{% endif %}</div>
+      {% if j.bullets %}<ul>{% for b in j.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+    {% endfor %}
+  {% elif s.key == 'projects' %}
+    <ul class="projects">{% for p in s['items'] %}<li><b>{{ p.name }}</b>{% if p.where %} <span class="where">({{ p.where }})</span>{% endif %}: {{ p.summary }}</li>{% endfor %}</ul>
+  {% elif s.key == 'education' %}
+    {% for e in s['items'] %}<div class="row edu"><span><b>{{ e.degree }}</b>, {{ e.institution }}</span><span class="dates">{{ e.years }}</span></div>{% endfor %}
+  {% else %}
+    <p class="inline">{{ s['items']|join(' · ') }}</p>
+  {% endif %}
+</section>
+{%- endmacro %}

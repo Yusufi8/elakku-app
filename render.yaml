@@ -1,0 +1,57 @@
+# Elakku online on Render's free plan (Render → New → Blueprint → this repository).
+# Render's free disk is wiped on every restart, so the data lives in a private Hugging Face dataset
+# (app/hosted/sync.py). .github/workflows/daily.yml wakes the server for the daily job search.
+services:
+  - type: web
+    name: elakku
+    runtime: docker
+    plan: free
+    region: singapore                      # the nearest Render region to India
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m app.hosted start --port 8080
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass          # update after the tests pass on GitHub
+    envVars:
+      - key: PORT
+        value: "8080"
+      # India time for email dates, follow-ups and "today" (Render's servers run on UTC)
+      - key: TZ
+        value: Asia/Kolkata
+      # Where the data is kept: hf:<your Hugging Face name>/elakku-data
+      - key: ELAKKU_SYNC_REMOTE
+        sync: false
+      # A Hugging Face token that can write to that dataset only
+      - key: ELAKKU_SYNC_TOKEN
+        sync: false
+      # Locks the snapshots. Copy it from Render's Environment page into a safe note: without it they can't be opened.
+      - key: ELAKKU_SYNC_KEY
+        generateValue: true
+      # Optional: the daily search proves itself with a GitHub-signed token instead (app/hosted/github_oidc.py)
+      - key: ELAKKU_CRON_SECRET
+        generateValue: true
+      # The address people open, e.g. https://your-elakku.onrender.com (used in links and sign-up codes)
+      - key: ELAKKU_PUBLIC_URL
+        sync: false
+      # Shown in the privacy notice: who runs this, and how to reach them
+      - key: ELAKKU_OPERATOR
+        sync: false
+      - key: ELAKKU_CONTACT_EMAIL
+        sync: false
+      - key: ELAKKU_SERVER_REGION
+        value: "Render (Singapore), with locked copies on Hugging Face"
+      # Optional: WhatsApp as a copy of Telegram (app/hosted/whatsapp.py says where each value is in the Meta app)
+      - key: ELAKKU_WHATSAPP_TOKEN
+        sync: false
+      - key: ELAKKU_WHATSAPP_PHONE_ID
+        sync: false
+      - key: ELAKKU_WHATSAPP_APP_SECRET
+        sync: false
+      - key: ELAKKU_WHATSAPP_VERIFY
+        generateValue: true
+      - key: ELAKKU_WHATSAPP_NUMBER
+        sync: false
+      # 512 MB of memory: at most two workspaces open at once, closed after 5 idle minutes
+      - key: ELAKKU_MAX_WORKSPACES
+        value: "2"
+      - key: ELAKKU_IDLE_MINUTES
+        value: "5"

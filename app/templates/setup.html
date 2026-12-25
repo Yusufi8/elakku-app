@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Set up · {{ app_name }}{% endblock %}
+{% block content %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+<div class="page-head">
+  <div><h1>{{ 'Welcome to ' ~ app_name if new else 'Set up' }}</h1>
+    <p>{% if hosted %}Your profile, CVs and jobs are private to your account; nothing is sent anywhere unless you do it.{% else %}{{ app_name }} runs on this computer only. Your profile, CVs and email stay here; nothing is sent anywhere unless you do it.{% endif %}</p></div>
+</div>
+
+<div class="panel">
+  <h3>1. Start your profile from your CV or LinkedIn</h3>
+  <p class="small">Upload one of these. {{ app_name }} reads your contact details, jobs, lines, projects, education and
+    skills{% if ai.available %} (with the AI, for a CV){% endif %}, then shows everything in your profile form for you to
+    check. Nothing is saved until you click Save there.</p>
+  <ul class="small">
+    <li><b>Your CV</b> (PDF or DOCX).</li>
+    <li><b>Your LinkedIn profile as a PDF:</b> open your profile on LinkedIn → <b>Resources</b> (or More) → <b>Save to PDF</b>.</li>
+    <li><b>LinkedIn's copy of your data</b> (the most complete, with your connections for referrals):
+      <a href="https://www.linkedin.com/mypreferences/d/download-my-data" target="_blank" rel="noopener">Settings → Data privacy →
+      Get a copy of your data</a>, then upload the zip LinkedIn emails you, as it is.</li>
+  </ul>
+  <p class="small muted">{{ app_name }} never signs in to LinkedIn or reads it: only the file you upload.</p>
+  {% if not ai.available %}<p class="small muted">No AI is set up, so {{ app_name }} reads a CV by its own headings
+    (Experience, Education, Skills, Projects) and copies each line word for word. Check what it found: every CV is built from it.</p>{% endif %}
+  {% if not new %}<p class="small warn">You already have a profile. Importing replaces its experience, projects and education with
+    what's in the file, in a draft you can check or discard. Your preferences and salary answers are kept.</p>{% endif %}
+  <form method="post" action="/setup/import" enctype="multipart/form-data"
+        onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Reading it…{{ ' (the AI can take a minute or two)' if ai.available }}'">
+    <input type="file" name="cv" accept=".pdf,.docx,.txt,.zip" required aria-label="CV, LinkedIn PDF or LinkedIn zip">
+    <div class="actions"><button>Read it</button><a href="/profile">or fill in the profile form by hand</a></div>
+  </form>
+</div>
+
+<div class="panel">
+  <h3>2. A few questions</h3>
+  <p class="small">The jobs you want, where, how you want to work, your pay range, when you can start and companies to
+    skip: {{ app_name }} searches for these every day and scores each job against your answers.</p>
+  <div class="actions"><a class="btn{{ ' secondary' if new }}" href="/setup/search">Answer the questions</a></div>
+</div>
+
+<div class="panel">
+  <h3>3. Check the rest</h3>
+  <ul class="checklist">{% for s in steps %}<li class="{{ 'done' if s.done }}"><span class="tick">{{ '✓' if s.done }}</span><a href="{{ s.href }}">{{ s.label }}</a></li>{% endfor %}</ul>
+  <p class="small muted">Gmail and the daily search are optional. Without them, add jobs with <a href="/jobs/new">Add a job</a>
+    or the <a href="/tools">browser button</a>.</p>
+</div>
+
+<div class="panel small">
+  <h3>Good to know</h3>
+  <ul>
+    <li>Jobs are scored on your skills, your field, the job titles you want, salary, location and visa rules. Your skills
+      and target job titles in the profile matter most, so fill them in carefully.</li>
+    <li>CVs only ever use facts from your profile. If a job asks for something you don't have, it's shown to you as a gap,
+      never added to the CV.</li>
+    <li>{{ app_name }} prepares everything; nothing goes to an employer until you approve it.</li>
+  </ul>
+</div>
+{% endblock %}

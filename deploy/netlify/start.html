@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elakku</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f5f1; --ink: #131a26; --muted: #5f6676; --accent: #2f5bd3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0c1220; --ink: #eef1f6; --muted: #8b94a6; --accent: #7d9cff; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 72px 16px; text-align: center; }
+  h1 { font-size: 1.6rem; margin: 0 0 8px; }
+  p { color: var(--muted); }
+  a { color: var(--accent); }
+  .dot { display: inline-block; width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--accent);
+         animation: pulse 1.2s infinite ease-in-out; }
+  .dot:nth-child(2) { animation-delay: .2s; } .dot:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; opacity: .6; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Starting Elakku…</h1>
+  <p aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+  <p id="status" role="status">Elakku sleeps when nobody is using it. Waking it takes up to a minute.</p>
+  <p><a id="open" href="__ELAKKU_URL__">Open Elakku now</a></p>
+</main>
+<script>
+  // Built by build.sh: this page wakes the server, then opens the same page there.
+  var server = "__ELAKKU_URL__";
+  var target = server + location.pathname + location.search + location.hash;
+  var started = Date.now();
+  document.getElementById("open").href = target;
+
+  function wait() {
+    var done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; again(); } }, 90000);
+    // "no-cors": the answer can't be read from here, but it arrives only once the server is up.
+    fetch(server + "/healthz?wake=" + Date.now(), { mode: "no-cors", cache: "no-store" })
+      .then(function () { if (!done) { done = true; clearTimeout(timer); location.replace(target); } })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); setTimeout(again, 3000); } });
+  }
+
+  function again() {
+    if (Date.now() - started > 4 * 60 * 1000) {
+      document.getElementById("status").textContent =
+        "This is taking longer than usual. Try the link below, or come back in a few minutes.";
+      return;
+    }
+    document.getElementById("status").textContent = "Still waking up…";
+    wait();
+  }
+
+  wait();
+</script>
+</body>
+</html>

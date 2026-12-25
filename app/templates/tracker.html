@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score_badge %}
+{% block title %}Applications · {{ app_name }}<script src="/static/board.js?v={{ asset_v }}" defer></script>
+{% endblock %}
+{% block content %}
+{% set c = columns %}
+<div class="page-head">
+  <div><h1>Applications</h1>
+    <p>{% if c.applied.jobs or c.interview.jobs or c.offer.jobs or c.closed.jobs %}Every application you've sent, from applied to offer.
+      {% else %}Nothing sent yet. Approve a job and it starts here once it's sent.{% endif %}
+      {% if saved %}<a href="/approve">{{ saved }} more</a> wait{{ 's' if saved == 1 }} under Approve.{% endif %}</p></div>
+  <div class="actions desktop-only" style="margin:0"><a class="btn secondary" href="/export.xlsx">Export Excel</a><a class="btn ghost" href="/export.csv">CSV</a></div>
+</div>
+
+{# The funnel doubles as the stage picker on a phone. #}
+<nav class="funnel" aria-label="Stages">
+  {% for key, col in columns.items() %}
+  <a href="?stage={{ key }}" class="stage-{{ key }} {{ 'on' if key == stage }}" aria-current="{{ 'true' if key == stage else 'false' }}"><b>{{ col.jobs|length }}</b><span>{{ col.label }}</span></a>
+  {% endfor %}
+</nav>
+{% set won = c.interview.jobs|length + c.offer.jobs|length %}
+{% set sent = c.applied.jobs|length + won + (c.closed.jobs|selectattr('applied_date')|list|length) %}
+{% if sent %}
+<p class="small muted funnel-note">Of {{ sent }} application{{ 's' if sent != 1 }} sent, {{ won }} reached an interview or offer ({{ (100 * won / sent)|round|int }}%).
+  {% if new %}<a href="/jobs?status=new">{{ new }} new job{{ 's' if new != 1 }}</a> waiting for a look.{% endif %}</p>
+{% elif new %}<p class="small muted funnel-note"><a href="/jobs?status=new">{{ new }} new job{{ 's' if new != 1 }}</a> waiting for a look. Tap Save on the ones you like.</p>{% endif %}
+
+<div class="board">
+  {% for key, col in columns.items() %}
+  <section class="column {{ 'current' if key == stage }} {{ 'is-empty' if not col.jobs }}" id="{{ key }}" data-stage="{{ key }}">
+    <h3>{{ col.label }} <span class="count">{{ col.jobs|length }}</span></h3>
+    {% for j in col.jobs %}
+    {% set due = j.follow_up_date and j.follow_up_date <= today %}
+    <div class="app-card {{ 'due' if due }}" draggable="true" data-id="{{ j.id }}">
+      <div class="app-top"><a href="/jobs/{{ j.id }}"><b>{{ j.title }}</b></a>{{ score_badge(j.score) }}</div>
+      <div class="small muted">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</div>
+      <div class="small app-status">
+        {% if due %}<span class="warn">Follow up today</span>
+        {% elif j.follow_up_date and key in ('applied', 'interview') %}<span class="muted">follow up {{ j.follow_up_date.strftime('%d %b') }}</span>
+        {% elif j.applied_date %}<span class="muted">applied {{ j.applied_date|posted }}</span>{% endif %}</div>
+      {% set nxt = {'applied': ('Interview Scheduled', 'Got an interview'),
+                    'interview': ('Offer Received', 'Got an offer')}.get(key) %}
+      <div class="app-moves">
+        {% if nxt %}<form method="post" action="/jobs/{{ j.id }}/status" class="inline">
+          <input type="hidden" name="status" value="{{ nxt[0] }}"><input type="hidden" name="back" value="/tracker?stage={{ key }}">
+          <button class="pill-btn">{{ nxt[1] }} →</button></form>{% endif %}
+        {% if key in ('applied', 'interview') %}<form method="post" action="/jobs/{{ j.id }}/status" class="inline">
+          <input type="hidden" name="status" value="Rejected"><input type="hidden" name="back" value="/tracker?stage={{ key }}">
+          <button class="pill-btn ghost">Rejected</button></form>{% endif %}
+      </div>
+      <details class="move-more"><summary class="small muted">Other</summary>
+      <form method="post" action="/jobs/{{ j.id }}/status" class="move">
+        <input type="hidden" name="back" value="/tracker?stage={{ key }}">
+        <select name="status" aria-label="Move {{ j.title }}" onchange="this.form.submit()">
+          {% for st in statuses if st not in ('Discovered', 'Verified') %}<option value="{{ st }}" {{ 'selected' if st == j.status }}>{{ st|label }}</option>{% endfor %}
+        </select>
+        <noscript><button class="secondary">Move</button></noscript>
+      </form></details>
+    </div>
+    {% else %}
+    <div class="small muted empty-col">{{ {'applied': 'Jobs you send show up here.',
+      'interview': 'Interviews show up here.', 'offer': 'Offers show up here.', 'closed': 'Jobs that ended show up here.'}[key] }}</div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

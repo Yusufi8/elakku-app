@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import score_badge with context %}
+{% block title %}Approve · {{ app_name }}{% endblock %}
+{% block content %}
+{% if msg %}<div class="notice good" role="status">{{ msg }}</div>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>Approve</h1>
+    <p>{% if to_approve or rows %}Everything waiting for you. Check each CV and what {{ app_name }} will send, then approve:
+      it applies, or tells you the one step left.{% else %}Nothing waiting. Say Yes to a job on <a href="/swipe">Jobs</a> and
+      {{ app_name }} makes its CV.{% endif %}</p>
+  </div>
+</div>
+
+<h2>To approve <span class="chip">{{ to_approve|length }}</span></h2>
+{% for job, v, stop in to_approve %}
+<a class="panel ap-row" href="/jobs/{{ job.id }}/approve">
+  <span class="ap-what"><b>{{ job.title }}</b><span class="muted"> · {{ job.company }}</span></span>
+  {{ score_badge(job.score) }}
+  {% if stop %}<span class="chip bad" title="{{ stop }}">Blocked: {{ stop|truncate(40) }}</span>{% endif %}
+</a>
+{% else %}
+<p class="muted small">No CV waiting for your OK.</p>
+{% endfor %}
+
+<h2 id="send">Ready to send <span class="chip">{{ rows|length }}</span></h2>
+{% if not rows %}<p class="muted small">Approved jobs wait here until they're sent or you finish them on the job site.</p>{% endif %}
+{% include "_ready_cards.html" %}
+<p class="small muted">Sending by itself, the approval email and Submit for me are under
+  <a href="/connections#sending">Connections → Sending and automation</a>.</p>
+{% endblock %}

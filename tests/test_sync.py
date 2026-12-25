@@ -1,0 +1,503 @@
+"""Keeping the online data in a storage space (app/hosted/sync.py), with a folder standing in for Hugging Face."""
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.test_hosted import app  # noqa: F401  (sets up the throwaway online data folder first)
+from app.hosted import gateway, jobs, store, sync
+
+KEY = "a long random test key for the snapshots"
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """An empty server data folder and an empty storage folder."""
+    root, storage = tmp_path / "server", tmp_path / "storage"
+    root.mkdir()
+    for mod in (jobs, sync):
+        monkeypatch.setattr(mod, "HOSTED_ROOT", root)
+        monkeypatch.setattr(mod, "STORE_PATH", root / "gateway.db")
+    monkeypatch.setattr(jobs, "USERS_DIR", root / "users")
+    monkeypatch.setattr(sync, "RESTORED", root / ".sync-restored")
+    monkeypatch.setattr(sync, "SYNC_REMOTE", f"folder:{storage}")
+    monkeypatch.setattr(sync, "SYNC_KEY", KEY)
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})
+    monkeypatch.setattr(sync, "SYNC_REMOTE", f"folder:{storage}")
+    return root, storage
+
+
+def fill(root):
+    with sqlite3.connect(root / "gateway.db") as c:
+        c.execute("CREATE TABLE users (email TEXT)")
+        c.execute("INSERT INTO users VALUES ('asha@example.test')")
+    (root / "session_secret.key").write_text("s3cret")
+    data = root / "users" / "1" / "data"
+    (data / "backups").mkdir(parents=True)
+    (data / "lo-profile").mkdir()
+    with sqlite3.connect(data / "elakku.db") as c:
+        c.execute("CREATE TABLE jobs (title TEXT)")
+        c.execute("INSERT INTO jobs VALUES ('Odoo Developer')")
+    (data / "master_profile.json").write_text('{"name": "Asha"}')
+    (data / "backups" / "old.db").write_text("older copy")
+    (data / "lo-profile" / "scratch").write_text("LibreOffice")
+    (root / "users" / "1" / "output").mkdir()
+    (root / "users" / "1" / "output" / "cv.pdf").write_bytes(b"%PDF-1.7 Asha's CV")
+
+
+def wipe(root):
+    for p in sorted(root.rglob("*"), reverse=True):
+        p.rmdir() if p.is_dir() else p.unlink()
+
+
+def test_a_snapshot_is_locked_and_comes_back_on_an_empty_server(server):
+    root, storage = server
+    assert sync.restore() == "No snapshot in the storage yet: starting empty."
+    fill(root)
+    name = sync.save()
+    stored = sorted(p.name for p in storage.iterdir() if p.name != sync.LEASE)
+    assert name and sync.snapshots(sync.remote()) == [name] and len(stored) == 2  # the snapshot, and the CV once
+    for f in stored:
+        locked = (storage / f).read_bytes()
+        assert b"Asha" not in locked and not locked.startswith((b"\x1f\x8b", b"%PDF"))  # neither can be read
+
+    wipe(root)  # what Render does on every restart
+    assert sync.restore().startswith("Restored 5 file(s)")
+    with sqlite3.connect(root / "users" / "1" / "data" / "elakku.db") as c:
+        assert c.execute("SELECT title FROM jobs").fetchall() == [("Odoo Developer",)]
+    with sqlite3.connect(root / "gateway.db") as c:
+        assert c.execute("SELECT email FROM users").fetchall() == [("asha@example.test",)]
+    assert (root / "session_secret.key").read_text() == "s3cret"  # people stay signed in
+    assert (root / "users" / "1" / "output" / "cv.pdf").read_bytes() == b"%PDF-1.7 Asha's CV"
+    assert not (root / "users" / "1" / "data" / "backups").exists()
+    assert not (root / "users" / "1" / "data" / "lo-profile").exists()
+
+
+def test_nothing_is_saved_before_the_restore_or_when_nothing_changed(server):
+    root, storage = server
+    fill(root)
+    assert sync.save() is None  # the start-up restore hasn't run: never replace good snapshots with this
+    sync.restore()  # data already here: kept as it is
+    assert (root / "users" / "1" / "data" / "master_profile.json").exists()
+    sync.mark_unchanged()
+    assert sync.save() is None
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    assert sync.save()
+    assert sync.save() is None
+    assert len(sync.snapshots(sync.remote())) == 1
+
+
+def test_a_wrong_key_or_unreachable_storage_stops_the_start(server, monkeypatch):
+    root, _ = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    wipe(root)
+    monkeypatch.setattr(sync, "SYNC_KEY", "another long random key, not the one")
+    with pytest.raises(ValueError, match="locked with another key"):
+        sync.restore()
+    assert not (root / ".sync-restored").exists() and not (root / "gateway.db").exists()
+
+    def down(self):
+        raise OSError("storage can't be reached")
+    monkeypatch.setattr(sync.FolderRemote, "names", down)
+    with pytest.raises(OSError):
+        sync.restore()
+    assert sync.save() is None
+
+
+def test_a_short_key_is_refused(server, monkeypatch):
+    root, _ = server
+    monkeypatch.setattr(sync, "SYNC_KEY", "short")
+    with pytest.raises(ValueError, match="20 characters"):
+        sync.restore()
+    sync.RESTORED.touch()
+    fill(root)
+    with pytest.raises(ValueError, match="20 characters"):
+        sync.save()
+
+
+def test_only_the_newest_snapshots_are_kept_and_none_older_than_a_week(server, monkeypatch):
+    root, storage = server
+    monkeypatch.setattr(sync, "SYNC_KEEP", 3)
+    storage.mkdir()
+    now = datetime.now(timezone.utc)
+    for days in (30, 10, 2, 1):
+        (storage / f"{sync.PREFIX}{now - timedelta(days=days):{sync.STAMP}}{sync.SUFFIX}").write_bytes(b"old")
+    (storage / "README.md").write_text("not a snapshot")
+    sync.RESTORED.touch()
+    fill(root)
+    new = sync.save()
+    left = sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name != sync.LEASE)
+    assert left == sorted(["README.md", new, f"{sync.PREFIX}{now - timedelta(days=2):{sync.STAMP}}{sync.SUFFIX}",
+                           f"{sync.PREFIX}{now - timedelta(days=1):{sync.STAMP}}{sync.SUFFIX}"])
+
+    monkeypatch.setattr(sync, "SYNC_KEEP", 5)
+    monkeypatch.setattr(sync, "BACKUP_KEEP", 1)  # a deleted account must leave the storage within BACKUP_KEEP days
+    (root / "session_secret.key").write_text("changed")
+    newer = sync.save()
+    assert sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name != sync.LEASE) \
+        == sorted(["README.md", new, newer])
+
+
+def test_the_server_saves_when_it_stops(app, tmp_path, monkeypatch):  # noqa: F811
+    storage = tmp_path / "storage"
+    monkeypatch.setattr(sync, "SYNC_REMOTE", f"folder:{storage}")
+    monkeypatch.setattr(sync, "SYNC_KEY", KEY)
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})
+    sync.RESTORED.touch()
+    try:
+        with TestClient(gateway.app):
+            assert not storage.exists() or not list(storage.iterdir())
+            store.create_invite("made while running")
+        assert len(sync.snapshots(sync.remote())) == 1
+    finally:
+        sync.RESTORED.unlink(missing_ok=True)
+
+
+def test_hugging_face_gets_one_commit_per_save(tmp_path, monkeypatch):
+    import huggingface_hub
+    calls = []
+
+    class FakeApi:
+        def __init__(self, token):
+            calls.append(("token", token))
+
+        def list_repo_files(self, repo, repo_type):
+            return [".gitattributes", f"{sync.PREFIX}x{sync.SUFFIX}"]
+
+        def hf_hub_download(self, repo, name, repo_type, local_dir):
+            path = tmp_path / name
+            path.write_bytes(b"locked bytes")
+            return str(path)
+
+        def create_commit(self, repo, ops, commit_message, repo_type):
+            calls.append(("commit", repo, repo_type, [(type(o).__name__, o.path_in_repo) for o in ops]))
+
+        def super_squash_history(self, repo, repo_type, commit_message):
+            calls.append(("squash", repo))
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
+    monkeypatch.setattr(sync, "SYNC_REMOTE", "hf:asha/elakku-data")
+    monkeypatch.setattr(sync, "SYNC_TOKEN", "hf_test")
+    r = sync.remote()
+    assert sync.snapshots(r) == [f"{sync.PREFIX}x{sync.SUFFIX}"]
+    assert r.get("anything") == b"locked bytes"
+    r.replace("new", b"data", ["old"])
+    r.squash()
+    assert calls == [("token", "hf_test"),
+                     ("commit", "asha/elakku-data", "dataset", [("CommitOperationAdd", "new"), ("CommitOperationDelete", "old")]),
+                     ("squash", "asha/elakku-data")]
+
+
+def test_the_daily_search_starts_only_with_the_secret_and_only_once(app, monkeypatch):  # noqa: F811
+    import threading
+    import time
+    release, runs = threading.Event(), []
+
+    def fake_search():
+        runs.append(1)
+        release.wait(5)
+    monkeypatch.setattr(jobs, "search_all", fake_search)
+    monkeypatch.setattr(gateway, "SEARCH", {"running": False, "started": "", "finished": ""})
+    c = TestClient(gateway.app)
+    assert c.post("/cron/daily").status_code == 403  # no secret set on the server: always refused
+    monkeypatch.setattr(gateway, "CRON_SECRET", "cron-test-secret")
+    assert c.post("/cron/daily").status_code == 403
+    assert c.post("/cron/daily", headers={"Authorization": "Bearer wrong"}).status_code == 403
+    assert c.get("/cron/daily", headers={"Authorization": "Bearer wrong"}).status_code == 403
+
+    ok = {"Authorization": "Bearer cron-test-secret"}
+    assert c.post("/cron/daily", headers=ok).json()["running"] is True
+    assert c.post("/cron/daily", headers=ok).json()["running"] is True  # already running: not started twice
+    release.set()
+    for _ in range(50):
+        if not c.get("/cron/daily", headers=ok).json()["running"]:
+            break
+        time.sleep(0.1)
+    status = c.get("/cron/daily", headers=ok).json()
+    assert status["running"] is False and status["finished"] and runs == [1]
+
+
+def test_the_very_first_account_needs_the_setup_code_from_the_log_and_becomes_admin(app, monkeypatch, caplog):  # noqa: F811
+    from tests.test_hosted import PASSWORD
+
+    def join(code, email):
+        return TestClient(gateway.app).post("/signup", follow_redirects=False, data={
+            "invite": code, "name": "First", "email": email, "password": PASSWORD, "confirm": PASSWORD,
+            "adult": "1", "agree": "1"})
+    monkeypatch.setattr(store, "users", lambda: [])  # as on a brand-new server
+    with caplog.at_level("WARNING"), TestClient(gateway.app):
+        pass  # starting up writes the code in the log, the one place only the person running the server can read
+    code = store.setup_code()
+    assert code in caplog.text and "No accounts yet" in caplog.text
+    assert store.setup_code() == code  # a restart doesn't change it
+    page = TestClient(gateway.app).get("/signup").text
+    assert "Setup code" in page and 'name="invite"' in page and "data-show-password" in page
+    r = join("", "stranger@example.test")  # someone who just found the address
+    assert r.status_code == 400 and "setup code" in r.text and store.by_email("stranger@example.test") is None
+    assert join(code, "first@example.test").status_code == 303
+    assert store.by_email("first@example.test")["admin"] == 1
+    monkeypatch.undo()  # now there are accounts: everyone else needs an invite
+    assert 'name="invite"' in TestClient(gateway.app).get("/signup").text
+    assert join("", "second@example.test").status_code == 400
+    assert store.by_email("second@example.test") is None
+    assert "data-show-password" in TestClient(gateway.app).get("/login").text
+
+
+def test_a_laptop_backup_can_be_uploaded_on_the_account_page(app):  # noqa: F811
+    import io
+    import tarfile
+    from tests.test_hosted import PASSWORD, signup
+    c = TestClient(gateway.app)
+    signup(c, store.create_invite(), "mover@example.test")
+    assert "Bring in your laptop data" in c.get("/account").text
+    assert c.get("/jobs").status_code == 200  # starts the workspace, which makes its database
+    uid = store.by_email("mover@example.test")["id"]
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:  # shaped like ./backup.sh's file
+        tar.add(jobs.USERS_DIR / str(uid) / "data" / "elakku.db", arcname="data/elakku.db")
+        info = tarfile.TarInfo("output/acme/cv.md")
+        info.size = 2
+        tar.addfile(info, io.BytesIO(b"CV"))
+
+    def upload(data, password=PASSWORD, origin="http://testserver"):
+        return c.post("/account/import", files={"file": ("elakku-backup.tar.gz", data)}, data={"password": password},
+                      headers={"Origin": origin}, follow_redirects=False)
+    assert upload(buf.getvalue(), origin="https://evil.example").status_code == 403
+    r = upload(buf.getvalue(), password="wrong password")
+    assert "error=" in r.headers["location"]
+    r = upload(b"not a backup")
+    assert "error=" in r.headers["location"] and "backup.sh" in r.headers["location"].replace("%2F", "/")
+    r = upload(buf.getvalue())
+    assert "msg=Brought%20in%202%20file" in r.headers["location"]
+    assert (jobs.USERS_DIR / str(uid) / "output" / "acme" / "cv.md").read_text() == "CV"
+    assert c.get("/jobs").status_code == 200  # the workspace reopens with the new database
+
+
+def test_only_the_profile_can_be_brought_in_from_the_laptop(app):  # noqa: F811
+    import json
+    from tests.test_hosted import PASSWORD, signup
+    from tests.test_resume import PROFILE
+    c = TestClient(gateway.app)
+    signup(c, store.create_invite(), "profile@example.test")
+    uid = store.by_email("profile@example.test")["id"]
+    assert "Bring in my profile" in c.get("/account").text
+    assert c.get("/jobs").status_code == 200
+
+    def upload(data, password=PASSWORD, origin="http://testserver"):
+        return c.post("/account/import-profile", files={"file": ("master_profile.json", data)},
+                      data={"password": password}, headers={"Origin": origin}, follow_redirects=False)
+    good = json.dumps({**PROFILE, "current_designation": "Odoo Techno-Functional Consultant"}).encode()
+    assert upload(good, origin="https://evil.example").status_code == 403
+    assert "error=" in upload(good, password="wrong password").headers["location"]
+    assert "isn%27t%20a%20profile" in upload(b"not json").headers["location"]
+    assert "missing" in upload(b'{"name": "X"}').headers["location"]
+    r = upload(good)
+    assert "msg=Your%20profile%20is%20updated" in r.headers["location"]
+    saved = jobs.USERS_DIR / str(uid) / "data" / "master_profile.json"
+    assert json.loads(saved.read_text())["current_designation"] == "Odoo Techno-Functional Consultant"
+    assert saved.with_suffix(".json.bak").exists()  # the profile it had is kept aside
+    assert c.get("/jobs").status_code == 200  # jobs are still there; the workspace reopens
+
+
+def test_the_online_copy_can_be_downloaded_and_unlocked_on_the_laptop(monkeypatch, tmp_path):
+    import io
+    import tarfile
+    from pathlib import Path
+    from app import online_copy
+    key = "a-long-lock-key-for-the-test-123"
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:  # shaped like the server's snapshot
+        for name, body in (("jobpilot/users/1/data/master_profile.json", b"{}"), ("../escape.txt", b"no")):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
+    monkeypatch.setattr(sync, "SYNC_KEY", key)
+    locked = sync._fernet().encrypt(buf.getvalue())  # locked exactly as the server locks it
+    names = ["README.md", "snapshot-20261127-080000-000001.tar.gz.locked", "snapshot-20261128-080000-000001.tar.gz.locked"]
+
+    class FakeApi:
+        def __init__(self, token=None):
+            assert token == "hf_token"
+
+        def list_repo_files(self, repo, repo_type):
+            assert (repo, repo_type) == ("me/elakku-data", "dataset")
+            return names
+
+        def hf_hub_download(self, repo, name, repo_type, local_dir):
+            assert name == names[-1]  # the newest
+            (Path(local_dir) / name).write_bytes(locked)
+            return str(Path(local_dir) / name)
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
+    folder, n = online_copy.download("me/elakku-data", "hf_token", key, tmp_path)
+    assert n == 1 and folder.name == "20261128-080000-000001"
+    assert (folder / "users" / "1" / "data" / "master_profile.json").read_bytes() == b"{}"
+    assert not (tmp_path / "escape.txt").exists()
+    with pytest.raises(ValueError, match="doesn't open"):
+        online_copy.download("me/elakku-data", "hf_token", "another-long-key-that-is-wrong", tmp_path)
+    with pytest.raises(ValueError, match="no saved copy"):
+        online_copy.newest(["README.md"])
+
+
+def test_cvs_are_sent_once_and_each_save_sends_only_what_changed(server, monkeypatch):
+    """Render's free plan allows 5 GB of outbound traffic a month: a CV must not travel again with every save."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    sent = []
+    real_put = sync.FolderRemote.put
+    monkeypatch.setattr(sync.FolderRemote, "put", lambda self, files, delete: (
+        sent.append(sorted(n for n in files if n != sync.LEASE)), real_put(self, files, delete)))
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    sync.save()
+    assert len(sent) == 1 and len(sent[0]) == 1 and sent[0][0].startswith(sync.PREFIX)  # the snapshot alone
+    (root / "users" / "1" / "output" / "cv2.pdf").write_bytes(b"%PDF-1.7 a second CV")
+    sync.save()
+    assert len(sent[-1]) == 2  # the snapshot and the one new CV
+    wipe(root)
+    assert sync.restore().startswith("Restored 6 file(s)")
+    assert (root / "users" / "1" / "output" / "cv2.pdf").read_bytes() == b"%PDF-1.7 a second CV"
+
+
+def test_stored_files_no_snapshot_needs_are_removed_once_a_day(server, monkeypatch):
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    (root / "users" / "1" / "output" / "cv.pdf").unlink()  # the account deleted that CV
+    (root / "session_secret.key").write_text("changed")
+    monkeypatch.setattr(sync, "SYNC_KEEP", 1)
+    sync._state["squashed"] = ""  # a new day
+    sync.save()
+    assert not [p for p in storage.iterdir() if p.name.startswith(sync.FILE_PREFIX)]
+
+
+def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    (root / "users" / "1" / "logs").mkdir()
+    (root / "users" / "1" / "logs" / "elakku.log").write_text("a request")
+    (root / "users" / "1" / "data" / "worker_seen.txt").write_text("2026-12-22T10:00")
+    assert sync.save() is None
+
+
+def test_the_github_fallback_searches_only_the_owner_by_default(app, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace
+    from app.hosted import jobs
+    from app.hosted.workspaces import home
+    ran = []
+    for u in store.users():
+        (home(u["id"]) / "data").mkdir(parents=True, exist_ok=True)
+        (home(u["id"]) / "data" / "master_profile.json").write_text("{}")
+    monkeypatch.setattr(jobs.subprocess, "run", lambda cmd, **k: ran.append(int(k["env"]["ELAKKU_UID"]))
+                        or SimpleNamespace(stdout="", stderr="", returncode=0))
+    jobs.search_all(only_admins=True)
+    admins = [u["id"] for u in store.users() if u["admin"]]
+    assert admins and ran == admins
+    ran.clear()
+    jobs.search_all()
+    assert ran == [u["id"] for u in store.users()]
+
+
+def test_the_storage_address_can_be_pasted_in_several_forms():
+    for pasted in ("hf:asha/elakku-data", " hf:asha/elakku-data\n", '"hf:asha/elakku-data"', "asha/elakku-data",
+                   "https://huggingface.co/datasets/asha/elakku-data", "huggingface.co/datasets/asha/elakku-data/tree/main"):
+        assert sync.where_to(pasted) == ("hf", "asha/elakku-data"), pasted
+    assert sync.where_to("folder:/srv/copies") == ("folder", "/srv/copies")
+    assert sync.where_to("nonsense") == ("", "")
+
+
+def test_the_laptops_download_brings_the_cvs_stored_apart(monkeypatch, tmp_path):
+    import hashlib
+    import io
+    import json as _json
+    import tarfile
+    from pathlib import Path
+    from app import online_copy
+    key = "a-long-lock-key-for-the-test-123"
+    monkeypatch.setattr(sync, "SYNC_KEY", key)
+    cv = b"%PDF-1.4 the CV"
+    digest = hashlib.sha256(cv).hexdigest()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, body in (("elakku/users/1/data/master_profile.json", b"{}"),
+                           ("elakku/files.json", _json.dumps({"users/1/output/cv.pdf": digest, "../x": digest}).encode())):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
+    stored = {"snapshot-20261222-080000-000001.tar.gz.locked": sync._fernet().encrypt(buf.getvalue()),
+              f"file-{digest}.locked": sync._fernet().encrypt(cv)}
+
+    class FakeApi:
+        def __init__(self, token=None):
+            pass
+
+        def list_repo_files(self, repo, repo_type):
+            return list(stored)
+
+        def hf_hub_download(self, repo, name, repo_type, local_dir):
+            (Path(local_dir) / name).write_bytes(stored[name])
+            return str(Path(local_dir) / name)
+    import huggingface_hub
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
+    folder, n = online_copy.download("me/elakku-data", "", key, tmp_path)
+    assert n == 2 and (folder / "users" / "1" / "output" / "cv.pdf").read_bytes() == cv
+    assert not (folder / "files.json").exists() and not (tmp_path / "x").exists()
+
+
+def test_only_one_copy_writes_the_data_at_a_time(server, monkeypatch):
+    """Render, GitHub's daily run and the laptop copy (./online-here.sh) take turns, with lease.json."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    monkeypatch.setattr(sync, "HOLDER", "laptop")
+    assert sync.held_by_other() == "" and sync.save()  # nobody else: the laptop copy saves, and holds the lease
+    assert sync.lease()["holder"] == "laptop"
+    monkeypatch.setattr(sync, "HOLDER", "github")
+    assert sync.held_by_other() == "laptop"  # GitHub's daily run leaves the search to the open laptop copy
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "changed"}')
+    assert sync.save() is None
+    monkeypatch.setattr(sync, "HOLDER", sync.MAIN)  # the server is back: it always takes over
+    assert sync.held_by_other() == "" and sync.save() and sync.lease()["holder"] == sync.MAIN
+    monkeypatch.setattr(sync, "HOLDER", "laptop")
+    sync._state.pop("blocked", None)  # each copy is its own process
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "changed again"}')
+    assert sync.save() is None and sync._state.get("blocked") == sync.MAIN  # the laptop copy stops saving
+    sync.give_up_lease()
+    assert sync.lease()["holder"] == sync.MAIN  # not the laptop's to give up
+    monkeypatch.setattr(sync, "HOLDER", sync.MAIN)
+    sync.give_up_lease()
+    monkeypatch.setattr(sync, "HOLDER", "github")
+    assert sync.held_by_other() == ""  # given up: free for the next copy
+    wipe(root)
+
+
+def test_a_copy_that_slept_past_its_lease_never_saves_over_newer_work(server, monkeypatch):
+    """The laptop copy sleeps; its lease runs out; GitHub's daily run restores, searches and saves. When the laptop
+    wakes, it must not write its older data over that: it stops saving until it's started again."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    monkeypatch.setattr(sync, "HOLDER", "laptop")
+    assert sync.save()
+    ours = sync.RESTORED.read_text()
+    assert ours.startswith(sync.PREFIX)  # what this copy last saved
+    sync.give_up_lease()  # (as if it ran out while the laptop slept)
+    newer = sync.PREFIX + "29991231-000000-000000" + sync.SUFFIX  # GitHub's save, made elsewhere
+    sync.remote().put({newer: sync.remote().get(ours)}, [])
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "after waking"}')
+    assert sync.newer_than_ours(sync.remote()) == newer
+    assert sync.check_taken_over()  # noticed even without a change to save
+    sync._state.pop("blocked", None)
+    assert sync.save() is None and sync.blocked()
+    assert sync.snapshots(sync.remote())[-1] == newer  # GitHub's work is still the newest
+    sync._state.pop("blocked", None)
+    monkeypatch.setattr(sync, "HOLDER", sync.MAIN)
+    assert sync.newer_than_ours(sync.remote()) == ""  # the main server never waits
+    wipe(root)

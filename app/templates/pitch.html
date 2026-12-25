@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Pitch a company · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Pitch a company</h1>
+  <p>Write to a company that has no opening for you yet. Many roles are filled before they're advertised.</p>
+</div></div>
+{% if error %}<div class="notice bad">{{ error }}</div>{% endif %}
+
+<form class="panel pitch-form" method="post" action="/pitch">
+  <h2>Who to write to</h2>
+  <div class="grid2">
+    <div><label for="p-company">Company *</label><input id="p-company" name="company" required value="{{ f.company or '' }}" autocomplete="organization"></div>
+    <div><label for="p-role">The role you'd do</label><input id="p-role" name="role" value="{{ f.role or role }}"></div>
+    <div><label for="p-email">Their email <span class="muted">(HR or a hiring manager, if you have it)</span></label>
+      <input id="p-email" name="email" type="email" inputmode="email" value="{{ f.email or '' }}" placeholder="careers@company.com"></div>
+    <div><label for="p-contact">Their name <span class="muted">(for "Hello …")</span></label><input id="p-contact" name="contact" value="{{ f.contact or '' }}"></div>
+    <div><label for="p-site">Company website</label><input id="p-site" name="website" inputmode="url" value="{{ f.website or '' }}" placeholder="company.com"></div>
+    <div><label for="p-where">Where</label><input id="p-where" name="location" value="{{ f.location or '' }}" placeholder="{{ city }}"></div>
+  </div>
+  <label for="p-why">Why this company, in one or two sentences *</label>
+  <textarea id="p-why" name="why" required minlength="15" rows="3" placeholder="e.g. You run Odoo for manufacturers in Chennai, and I support Odoo 16 manufacturing and inventory every day.">{{ f.why or '' }}</textarea>
+  <p class="small muted">The one line only you can write. {{ app_name }} writes the rest from your profile, and never says anything about the company you didn't.</p>
+  <div class="actions"><button>Write the pitch</button>
+    <span class="small muted">Next: {{ app_name }} tailors your CV; you approve it and tap Send. Nothing goes out before.</span></div>
+</form>
+
+{% if ideas %}
+<h2>Companies worth a pitch</h2>
+<div class="menu">
+  {% for s in ideas %}
+  <a class="menu-row" href="/pitch?company={{ s.company|urlencode }}&role={{ s.role|urlencode }}#p-why">
+    <span><b>{{ s.company }}</b><span class="small muted">{{ s.why }}</span></span><span class="todo-go" aria-hidden="true">→</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if partners %}
+<h2>Odoo partners in {{ partners.country }}</h2>
+{% if partners.list %}
+<p class="small muted">From Odoo's public partner directory{% if partners.read %}, read {{ partners.read }}{% endif %}.
+  They implement Odoo for clients, so they hire people like you. Ones already in your list aren't shown.</p>
+<div class="menu">
+  {% for s in partners.list %}
+  <div class="menu-row partner-row">
+    <span><b>{{ s.company }}</b><span class="small muted">{{ s.why }}</span>
+      <span class="small">{% if s.website %}<a href="{{ s.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+        {% if s.profile %} · <a href="{{ s.profile }}" target="_blank" rel="noopener">On odoo.com</a>{% endif %}</span></span>
+    <a class="btn small-btn" href="/pitch?company={{ s.company|urlencode }}&role={{ s.role|urlencode }}&website={{ s.website|urlencode }}#p-why">Pitch</a></div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="small muted">Odoo's public partner directory lists the companies that implement Odoo in {{ partners.country }}:
+  the ones that hire Odoo people. The daily search reads it (the "Odoo partner sites" source) and they'll show here.</p>
+{% endif %}
+{% endif %}
+
+{% if pitched %}
+<h2>Your pitches</h2>
+<div class="menu">
+  {% for j in pitched %}
+  <a class="menu-row" href="/jobs/{{ j.id }}"><span><b>{{ j.company }}</b><span class="small muted">{{ j.title }} · {{ j.created_at.isoformat()|day }}</span></span>
+    <span class="chip {{ j.status|tone }}">{{ j.status|label }}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% from "_macros.html" import recruiter_check with context %}
+{% set trail = [("/jobs", "Jobs"), ("/jobs/" ~ job.id, job.title ~ " at " ~ job.company)] %}
+{% block title %}Review v{{ v.version }} · {{ job.company }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% set two = pkg.formats['2'] %}{% set one = pkg.formats['1'] %}{% set m = two.meta %}
+<h1>Application package v{{ v.version }} <span class="muted">· {{ job.title }} at {{ job.company }}</span></h1>
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if stale %}
+<div class="notice">This CV was made before you changed your job titles in your profile, so its lines no longer match.
+  <form method="post" action="/jobs/{{ job.id }}/package" style="display:inline" onsubmit="this.querySelector('button').textContent='Making it…'">
+    <button>Make a fresh CV from your profile</button></form></div>
+{% endif %}
+{% if latest and latest.id != v.id %}
+<div class="notice">This is not the latest package. <a href="/cv/{{ latest.id }}">v{{ latest.version }} is the latest</a>; use that one.</div>
+{% endif %}
+<div class="actions">
+  {% if latest and latest.id == v.id %}<span class="chip ok">Latest</span>{% endif %}
+  <span class="chip">{{ bases[v.base_key].label }}</span>
+  <span class="small muted">{{ pkg.base_reason }}</span>
+  <span class="{{ 'ok' if v.status == 'Approved' else ('bad' if v.status in ('Rejected', 'Superseded') else 'warn') }}"><b>{{ v.status|cv_label }}</b></span>
+</div>
+
+{% if check %}
+<div class="panel check-panel">
+  <h2 style="margin-top:0">Check every line</h2>
+  <p class="small">
+    <span class="chip ok">{{ check.same }} copied from your profile</span>
+    <span class="chip {{ 'warn' if check.edited }}">{{ check.edited }} edited</span>
+    <span class="chip {{ 'bad' if check.problems else 'ok' }}">{{ check.problems }} problem{{ 's' if check.problems != 1 }}</span>
+  </p>
+  {% set flagged = check.rows|rejectattr('status', 'equalto', 'same')|list %}
+  {% if flagged %}
+  <table class="evidence">
+    <thead><tr><th>On the CV</th><th>From your profile</th><th></th></tr></thead>
+    <tbody>{% for r in flagged %}
+      <tr class="{{ r.status }}"><td><span class="small muted">{{ r.section }}</span><br>{{ r.text }}</td>
+        <td class="small">{{ r.source or '—' }}{% for w in r.warnings %}<div class="bad">⚠ {{ w }}</div>{% endfor %}</td>
+        <td><span class="chip {{ 'bad' if r.status == 'problem' else 'warn' }}">{{ 'Problem' if r.status == 'problem' else 'Edited' }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="small ok">✓ Every line on this CV is copied or built from your profile, unchanged.</p>{% endif %}
+  <details class="small"><summary>See all {{ check.rows|length }} lines and their source</summary>
+    <table class="evidence">{% for r in check.rows %}<tr class="{{ r.status }}"><td><span class="muted">{{ r.section }}</span><br>{{ r.text }}</td><td>{{ r.source }}</td></tr>{% endfor %}</table>
+  </details>
+  {% if m.keywords_not_claimed %}<p class="small">The job also asks for <b>{{ m.keywords_not_claimed|join(', ') }}</b>. Your profile doesn't show {{ 'it' if m.keywords_not_claimed|length == 1 else 'them' }}, so the CV doesn't claim {{ 'it' if m.keywords_not_claimed|length == 1 else 'them' }}.</p>{% endif %}
+  {% if to_fill %}<p class="small warn">Before you send the cover letter or answers, fill in: {% for f in to_fill %}<code>{{ f }}</code> {% endfor %}</p>{% endif %}
+
+  {% if v.status == 'Superseded' %}
+  <p class="small">Superseded{% if v.review_note %} ({{ v.review_note }}){% endif %}. Kept for your records; it can no longer be approved.</p>
+  {% else %}
+  <form method="post" action="/cv/{{ v.id }}/review">
+    <label>Note (optional)</label><input name="note" value="{{ v.review_note }}">
+    <div class="actions">
+      <button name="decision" value="approve" {{ 'disabled title="Fix the problems above first"' if check.problems }}>Approve as final</button>
+      <button name="decision" value="reject" class="danger">Reject</button>
+      <a class="btn secondary" href="/cv/{{ v.id }}/tailor">Tailor to this job</a>
+      <a class="btn secondary" href="/cv/{{ v.id }}/edit">Edit this CV</a>
+    </div>
+    <p class="small muted">Approving marks this version as final for the job. It doesn't send or submit anything.</p>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{{ recruiter_check(rc, open=true) }}
+<div class="actions"><a class="btn" href="/cv/{{ v.id }}/edit">Preview and edit this CV</a>
+  <span class="small muted">Change the style, wording and order, or ask for changes; see the result live.</span></div>
+<div class="grid2">
+  {% if ats_view %}
+  <div class="panel">
+    <h2 style="margin-top:0">What hiring software reads</h2>
+    <ul class="check-list">{% for c in ats_view.checks %}<li class="{{ '' if c.ok else 'no' }}">{{ c.text }}</li>{% endfor %}</ul>
+    <details class="small"><summary>See the text it reads from the 1-page PDF</summary><pre class="ats">{{ ats_view.text }}</pre></details>
+  </div>
+  {% endif %}
+  <div class="panel">
+    <h2 style="margin-top:0">Overused phrases</h2>
+    {% for c in cliches %}
+      <p class="small"><b>"{{ c.phrase }}"</b>: {{ c.tip }}<br><span class="muted">{{ c.line }}</span></p>
+    {% else %}<p class="small ok">None found. Your lines say what you did.</p>{% endfor %}
+    {% if cliches %}<p class="small muted">Change these in the editor. Use only facts from your own work.</p>{% endif %}
+  </div>
+</div>
+<div class="preview-pane" style="position:static;height:70vh;margin-bottom:14px">
+  <iframe title="CV preview" src="/cv/{{ v.id }}/preview?pages=2" style="width:100%;height:100%;border:0"></iframe>
+</div>
+<div class="grid2">
+<div>
+  <h2>Downloads</h2>
+  <div class="panel small">
+    <div><b>CV, 2 pages</b> ({{ two.actual_pages or '?' }} page(s)):
+      {% if files.cv_2page_pdf %}<a href="/files/{{ files.cv_2page_pdf }}">PDF</a> · {% endif %}<a href="/files/{{ files.cv_2page_docx }}">DOCX (editable)</a></div>
+    <div><b>CV, 1 page (ATS)</b> ({{ one.actual_pages or '?' }} page(s)):
+      {% if files.cv_1page_pdf %}<a href="/files/{{ files.cv_1page_pdf }}">PDF</a> · {% endif %}<a href="/files/{{ files.cv_1page_docx }}">DOCX (editable)</a></div>
+    <div><b>Cover letter</b>: {% if files.cover_pdf %}<a href="/files/{{ files.cover_pdf }}">PDF</a> · {% endif %}<a href="/files/{{ files.cover_docx }}">DOCX</a></div>
+    <div><b>Everything as text</b>: <a href="/files/{{ files.application_md }}">application.md</a></div>
+    <div class="muted">Saved in output/{{ v.folder }}/</div>
+  </div>
+</div>
+</div>
+
+{% if m.concerns %}
+<h2>Things to know about this job</h2>
+<div class="panel">
+  {% for c in m.concerns %}<div class="warn">⚠ {{ c }}</div>{% endfor %}
+</div>
+{% endif %}
+
+<h2>Keywords</h2>
+<div class="panel small">
+  <div><b>Job keywords:</b> {% for k in m.jd_keywords %}<span class="chip">{{ k }}</span>{% else %}none detected{% endfor %}</div>
+  <div><b>On the tailored CV:</b> {{ m.keywords_in_cv|length }} of {{ m.jd_keywords|length }}
+    {% for k in m.keywords_in_cv %}<span class="chip">{{ k }}</span>{% endfor %}</div>
+  <div><b>Brought forward by tailoring</b> (not on the untailored CV): {% for k in m.keywords_added %}<span class="chip">{{ k }}</span>{% else %}none (they were already there){% endfor %}</div>
+</div>
+
+<h2>What changed from the untailored CV</h2>
+<div class="grid2">
+  <div class="panel"><b>Summary before</b><p class="small">{{ two.base.summary }}</p></div>
+  <div class="panel"><b>Summary after</b><p class="small">{{ two.tailored.summary }}</p></div>
+  <div class="panel small"><b>Skills order before</b>{% for g in two.base.skills %}<div><b>{{ g[0] }}:</b> {{ g[1]|join(', ') }}</div>{% endfor %}</div>
+  <div class="panel small"><b>Skills order after</b>{% for g in two.tailored.skills %}<div><b>{{ g[0] }}:</b> {{ g[1]|join(', ') }}</div>{% endfor %}</div>
+  {% for job_i in range(two.tailored.experience|length) %}
+  <div class="panel small"><b>{{ two.base.experience[job_i].company }}: bullet order before</b>
+    <ol>{% for b in two.base.experience[job_i].bullets %}<li>{{ b }}</li>{% endfor %}</ol></div>
+  <div class="panel small"><b>Bullet order after</b>
+    <ol>{% for b in two.tailored.experience[job_i].bullets %}<li>{{ b }}</li>{% endfor %}</ol></div>
+  {% endfor %}
+</div>
+<div class="panel small">
+  <b>Left out of the 1-page CV, and why</b>
+  <ul>{% for o in one.meta.omitted %}<li>{{ o.item }} <span class="muted">({{ o.why }})</span></li>{% else %}<li>Nothing.</li>{% endfor %}</ul>
+</div>
+
+<h2 id="letter">Cover letter</h2>
+<div class="panel">
+  {% for w in letter_warnings %}<div class="bad small">⚠ {{ w }}</div>{% endfor %}
+  {% if not letter_warnings %}<p class="small ok">✓ Nothing in the letter goes beyond your profile and the job posting.</p>{% endif %}
+  {% if v.status in ('Approved', 'Superseded') %}
+    <pre class="jd">{{ pkg.cover_letter }}</pre>
+    <p class="small muted">{{ 'Approved letters stay as they are: edit the CV to make a new version.' if v.status == 'Approved' else 'Superseded.' }}</p>
+  {% else %}
+  <form method="post" action="/cv/{{ v.id }}/letter">
+    <textarea name="text" rows="16" class="letter-edit">{{ pkg.cover_letter }}</textarea>
+    <div class="actions"><button class="secondary">Save the letter</button>
+      <span class="small muted">{{ "Until you change it, the letter follows the CV's edited bullets." if '[ADD:' in pkg.cover_letter and not pkg.letter_edited else 'Your wording is kept as it is.' }}
+        Fill in the [ADD: …] lines before you send it.</span></div>
+  </form>
+  {% endif %}
+</div>
+
+<h2>Application answers</h2>
+{% if pkg.authorization %}{% set au = pkg.authorization %}
+<div class="panel small"><b>Work authorization:</b>
+  visa sponsorship <b class="{{ 'ok' if au.sponsorship_required == 'no' else ('warn' if au.sponsorship_required == 'review' else '') }}">{{ {'no': 'not needed', 'yes': 'needed', 'review': 'check manually'}[au.sponsorship_required] }}</b>
+  · {{ au.reason }}</div>
+{% endif %}
+<div class="panel">{% for q, a in pkg.answers.items() %}<p><b>{{ q }}</b><br>{{ a }}</p>{% endfor %}</div>
+{% if pkg.if_asked %}
+<div class="panel"><p class="small muted">Use these only if the application form asks.</p>
+  {% for q, a in pkg.if_asked.items() %}<p><b>{{ q }}</b><br>{{ a }}</p>{% endfor %}</div>
+{% endif %}
+
+<h2>Outreach drafts</h2>
+<div class="panel"><p class="small muted">Drafts only. {{ app_name }} never sends messages; copy them yourself if you want to use them.</p>
+  {% for k, txt in pkg.outreach.items() %}<p><b>{{ k }}</b> <span class="muted small">({{ txt|length }} characters)</span></p><pre class="jd">{{ txt }}</pre>{% endfor %}</div>
+{% endblock %}

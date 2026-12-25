@@ -1,0 +1,39 @@
+{% import "_parts.html" as parts %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ cv.header.name }} CV</title>
+<style>
+{{ parts.fonts(font_dir if for_print else '/static/fonts') }}
+:root { --accent: {{ accent }}; --margin: {{ '12mm 15mm' if pages == 1 else '15mm 18mm' }}; }
+@page { size: A4; margin: {{ '12mm 15mm' if pages == 1 else '15mm 18mm' }}; }
+* { box-sizing: border-box; }
+body { font-family: "Liberation Serif", "Times New Roman", serif; font-size: {{ '10pt' if pages == 1 else '10.8pt' }}; line-height: 1.34; color: #1d1d1d; margin: 0; }
+{{ parts.screen_css(for_print) }}
+header { text-align: center; margin-bottom: 8pt; }
+h1 { font-family: "Libre Baskerville", "Liberation Serif", serif; font-size: 20pt; font-weight: 700; letter-spacing: .5pt; margin: 0; text-transform: uppercase; }
+.headline { font-style: italic; font-size: 11pt; margin-top: 3pt; color: var(--accent); }
+.contact { margin-top: 4pt; font-size: 9pt; color: #333; }
+h2 { font-family: "Libre Baskerville", "Liberation Serif", serif; font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: .3pt;
+  border-bottom: .8pt solid #1d1d1d; padding-bottom: 2pt; margin: 10pt 0 5pt; color: #1d1d1d; }
+.summary { margin: 0; text-align: justify; }
+.skills { border-collapse: collapse; width: 100%; }
+.skills th { text-align: left; padding: 1pt 10pt 1pt 0; width: 26%; vertical-align: top; }
+.skills td { padding: 1pt 0; }
+.job { margin-bottom: 6pt; break-inside: avoid; }
+.row { display: flex; justify-content: space-between; gap: 8pt; }
+.role { font-weight: 700; }
+.dates { font-style: italic; white-space: nowrap; }
+.org { font-style: italic; margin-bottom: 2pt; }
+ul { margin: 2pt 0 0; padding-left: 14pt; }
+li { margin: 1.2pt 0; }
+.where { font-style: italic; }
+.edu { margin-bottom: 2pt; }
+.inline { margin: 0; }
+</style></head>
+<body><div class="page">
+<header>
+  <h1>{{ cv.header.name }}</h1>
+  {% if cv.header.headline %}<div class="headline">{{ cv.header.headline }}</div>{% endif %}
+  <div class="contact">{{ cv.header.contact }}{% if cv.header.links %}<br>{{ cv.header.links }}{% endif %}</div>
+</header>
+{% for s in cv.sections %}{{ parts.section(s) }}{% endfor %}
+</div></body></html>

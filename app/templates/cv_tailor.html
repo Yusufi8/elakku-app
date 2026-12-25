@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set trail = [("/jobs", "Jobs"), ("/jobs/" ~ job.id, job.title ~ " at " ~ job.company), ("/cv/" ~ v.id, "CV v" ~ v.version)] %}
+{% block title %}Tailor v{{ v.version }} · {{ job.company }} · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Tailor this CV to the job</h1>
+<p class="small muted">Only what you tick is changed, and it becomes a new version for you to check and approve. Your work
+  history keeps your real job titles, and every wording is checked against your profile.</p>
+
+{% set mt = r.match %}
+<div class="panel">
+  <h2 style="margin-top:0">How well the CV matches</h2>
+  {% if mt.total %}
+  <p><b>{{ mt.on_cv|length }} of {{ mt.total }}</b> skills this job asks for are on the CV.</p>
+  <div class="progress"><i style="width: {{ (100 * mt.on_cv|length / mt.total)|round|int }}%"></i></div>
+  <div class="small" style="margin-top:8px"><b>On the CV:</b> {% for k in mt.on_cv %}<span class="chip ok">{{ k }}</span>{% else %}none{% endfor %}</div>
+  {% if mt.can_add %}<div class="small"><b>In your profile but not on this CV:</b> {% for k in mt.can_add %}<span class="chip warn">{{ k }}</span>{% endfor %}
+    <span class="muted">(add them in the editor if they fit)</span></div>{% endif %}
+  {% if mt.missing %}<div class="small"><b>Not in your profile, so not claimed:</b> {% for k in mt.missing %}<span class="chip">{{ k }}</span>{% endfor %}</div>{% endif %}
+  {% else %}<p class="small muted">No skills were found in this job's description.</p>{% endif %}
+</div>
+
+<form method="post" action="/cv/{{ v.id }}/tailor">
+{% if r.headline %}
+<div class="panel">
+  <h2 style="margin-top:0">Headline</h2>
+  <label class="check"><input type="checkbox" name="use.header.headline" checked>
+    <span>Use the job's title: <b>{{ r.headline.new }}</b><br><span class="small muted">Now: {{ r.headline.old or '(empty)' }}</span></span></label>
+  <input type="hidden" name="text.header.headline" value="{{ r.headline.new }}">
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2 style="margin-top:0">Wording, by the AI</h2>
+  {% if not r.ok %}<p class="small warn">{{ r.message }}</p>{% elif not r.changes %}<p class="small muted">{{ r.message }}</p>{% else %}
+  <p class="small muted">{{ r.message }}</p>
+  {% for c in r.changes %}
+  <div class="tailor-change">
+    <label class="check"><input type="checkbox" name="use.{{ c.id }}" {{ '' if c.warnings else 'checked' }}>
+      <span><b>{{ c.label }}</b>{% if c.why %} <span class="muted small">· {{ c.why }}</span>{% endif %}</span></label>
+    <div class="grid2 small">
+      <div><div class="muted">Before</div>{{ c.old }}</div>
+      <div><div class="muted">After</div>{{ c.new }}</div>
+    </div>
+    {% for w in c.warnings %}<div class="small warn">⚠ Check this: it {{ w }}. Left unticked.</div>{% endfor %}
+    <input type="hidden" name="text.{{ c.id }}" value="{{ c.new }}">
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+
+<div class="actions">
+  {% if r.headline or r.changes %}<button>Apply the ticked changes</button>{% endif %}
+  <a class="btn secondary" href="/cv/{{ v.id }}/tailor">Ask the AI again</a>
+  <a href="/cv/{{ v.id }}">Back to the CV</a>
+</div>
+</form>
+{% endblock %}

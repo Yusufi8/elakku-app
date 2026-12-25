@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Connections · {{ app_name }}{% endblock %}
+{% block content %}
+{% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+<div class="page-head"><div><h1>Connections</h1>
+  <p>{% if hosted %}How job emails reach your account, phone alerts and your calendar.{% else %}Accounts {{ app_name }} reads, with your permission. Read-only, on this laptop only.{% endif %}</p></div></div>
+
+<h2 id="ai">AI for CV edits, CV import and interview prep</h2>
+<div class="panel">
+  <p class="small"><b class="{{ 'ok' if ai.available else 'warn' }}">{{ 'Ready' if ai.available else 'Not ready' }}:</b> {{ ai.message }}</p>
+  {% if ai_advice and not hosted %}<p class="small">💡 {{ ai_advice.advice }}</p>{% endif %}
+  <form method="post" action="/connections/ai" autocomplete="off">
+    <label class="choice"><input type="radio" name="provider" value="local" {{ 'checked' if ai_cfg.provider == 'local' }}>
+      <span><b>Local AI (Ollama)</b>: free, and nothing leaves {{ 'the server' if hosted else 'this computer' }}. Small local models make simpler suggestions.</span></label>
+    {% for name, p in free_ai.items() %}
+    <label class="choice"><input type="radio" name="provider" value="{{ name }}" {{ 'checked' if ai_cfg.provider == name }}>
+      <span><b>{{ p.label }}</b>, free with your own key from {{ p.site }}{% if ai_cfg.free_models.get(name) %} (model {{ ai_cfg.free_models[name] }}){% endif %}.
+        Works online, where there's no local AI. Your CV text and the job description are sent to {{ p.label }} for each
+        request, and on the free plan they may use it to improve their AI.</span></label>
+    {% endfor %}
+    <label>Free AI key (Gemini keys start with AIza or AQ., Groq keys with gsk_, OpenRouter keys with sk-or-) {% if has_key %}<span class="muted small">(a saved key is kept if you leave this empty)</span>{% endif %}
+      <input type="password" name="free_key" placeholder="AIza…, AQ.…, gsk_… or sk-or-…" autocomplete="new-password"></label>
+    <label class="choice"><input type="radio" name="provider" value="claude" {{ 'checked' if ai_cfg.provider == 'claude' }}>
+      <span><b>Claude</b>, with your own Anthropic API key: better suggestions. Your CV text and the job description are sent to
+        Anthropic for each request, and Anthropic bills your account.</span></label>
+    <div class="grid2">
+      <label>Claude model
+        <select name="model">{% for id, label in claude_models.items() %}<option value="{{ id }}" {{ 'selected' if ai_cfg.model == id }}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Anthropic API key {% if has_key %}<span class="muted small">(saved; leave empty to keep it)</span>{% endif %}
+        <input type="password" name="api_key" placeholder="sk-ant-…" autocomplete="new-password"></label>
+    </div>
+    <div class="actions">
+      <button name="action" value="save">Save</button>
+      <button name="action" value="test" class="secondary">Test the AI</button>
+      {% if has_key %}<button name="action" value="forget" class="danger">Remove the keys</button>{% endif %}
+    </div>
+  </form>
+  <p class="small muted">Free keys: Gemini at aistudio.google.com (Get API key), Groq at console.groq.com (API Keys); no card
+    needed. A Claude key comes from console.anthropic.com. Keys are kept {{ 'in your account\'s private folder' if hosted else 'in your system keyring (or a file only you can read)' }}, never in the database.
+    Whichever AI writes a suggestion, {{ app_name }} checks it against your profile and nothing changes until you accept it.</p>
+</div>
+
+{% macro toggle(name, on, title, on_text, off_text) -%}
+<form method="post" action="/settings" class="panel auto-email small">
+  <input type="hidden" name="back" value="/connections#sending"><input type="hidden" name="{{ name }}" value="{{ 0 if on else 1 }}">
+  <span><b>{{ title }}: {{ 'on' if on else 'off' }}.</b> {{ on_text if on else off_text }}</span>
+  <button class="secondary">{{ 'Turn off' if on else 'Turn on' }}</button>
+</form>
+{%- endmacro %}
+<h2 id="sending">Sending and automation</h2>
+<p class="small muted">What {{ app_name }} does by itself. Nothing reaches an employer without your approval of that job.</p>
+<form method="post" action="/settings" class="panel settings-grid small">
+  <input type="hidden" name="back" value="/connections#sending">
+  <label>Applications a week (your goal) <input name="weekly_applications" type="number" min="1" max="200" value="{{ prefs.weekly_applications }}"></label>
+  <label>Apply bar: suggest jobs scoring at least <input name="apply_bar" type="number" min="0" max="100" value="{{ prefs.apply_bar }}"></label>
+  <label>CVs made each morning (0 = off) <input name="auto_prepare" type="number" min="0" max="20" value="{{ prefs.auto_prepare }}"></label>
+  <label>Jobs to decide on a day <input name="deck_size" type="number" min="1" max="30" value="{{ prefs.deck_size }}"></label>
+  <label>AI rewords the morning CVs toward each job
+    <select name="auto_tailor"><option value="1"{{ ' selected' if prefs.auto_tailor }}>Yes</option><option value="0"{{ ' selected' if not prefs.auto_tailor }}>No</option></select></label>
+  <div><button>Save</button></div>
+</form>
+{{ toggle('auto_email', prefs.auto_email, 'Send email applications when I approve',
+   'Approving a job applied to by email sends it at once from your Gmail. Never for a job with a stop in its check, never twice, at most ' ~ mail.limit ~ ' a day.',
+   'Turned on, approving a job applied to by email sends the email with your CV at once' ~ ('' if mail.ready else ' (set up email sending below first)') ~ '.') }}
+{{ toggle('auto_submit', prefs.auto_submit, 'Submit for me',
+   "In the browser extension's apply queue, a simple Greenhouse, Lever, Ashby or Workable form is submitted once it's filled, after a 10-second countdown you can stop. Never with a CAPTCHA, a sign-in, a consent box, an empty required question or an error on the page, never for a job with a stop, at most 10 a day.",
+   "Turned on, the extension's apply queue presses Submit on simple Greenhouse, Lever, Ashby and Workable forms once every required answer is in and checked. Everything else stays yours to submit.") }}
+{{ toggle('test_mode', prefs.test_mode, 'Test mode',
+   'Every application email goes to your own address (its subject says where it would have gone), and company forms are filled and photographed but never submitted. Nothing reaches an employer. Turn it off to apply for real.',
+   'Turn it on to try the whole flow: emails go to you instead of the employer, forms stop before Submit.') }}
+{{ toggle('approval_email', prefs.approval_email, 'Approval email',
+   "After each daily search, an email to you lists what's waiting, each with a link to approve it. Telegram gets the same as cards with buttons.",
+   'Telegram still gets the cards with buttons.') }}
+
+<h2 id="mail">Email sending: apply by email from your Gmail</h2>
+<div class="panel">
+  {% if mail.how == 'laptop' %}
+  <p class="small"><b class="ok">Ready, through your laptop.</b> Render's free plan can't send email, so the emails you approve
+    here are handed to Elakku on your laptop, which sends them from your Gmail: {{ mail.laptop }}. Telegram tells you
+    when each one has gone. At most {{ mail.limit }} a day, never twice for the same job.
+    To send even while the laptop is off, set up the small script below (optional).</p>
+  {% endif %}
+  {% if mail.how == 'gmail' %}
+  <p class="small"><b class="ok">Ready, through your Gmail connection</b> (the app password below sends mail too). On a job
+    that asks for applications by email, <b>Send application</b> sends your approved CV from your Gmail.
+    {% if mail.auto %}Approving such a job also sends it at once (turn that off under <a href="#sending">Sending and automation</a>).
+    {% else %}To send it as soon as you approve the job, turn that on under <a href="#sending">Sending and automation</a>.{% endif %}
+    At most {{ mail.limit }} a day, never twice for the same job.</p>
+  {% elif mail.ready and mail.how != 'laptop' %}
+  <p class="small"><b class="ok">Ready.</b> On a job that asks for applications by email, <b>Send application</b> sends your
+    approved CV from your Gmail{% if mail.auto %}, and approving such a job sends it at once{% else %}, only when you press it{% endif %}.
+    At most {{ mail.limit }} a day, never twice for the same job.</p>
+  <form method="post" action="/connections/mail" onsubmit="return confirm('Turn off email sending?')">
+    <button name="action" value="disconnect" class="danger">Turn off</button></form>
+  {% else %}
+  <p class="small">A small script in your own Google account sends the email, so it leaves from your address and stays in
+    your Gmail's Sent folder. Free; about 10 minutes, once.</p>
+  <ol class="small">
+    <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → New project</a>
+      (signed in to the Gmail you apply from).</li>
+    <li>Delete what's in the editor and paste this script (it already has your secret):
+      <button class="copy" data-copy-from="mail-script">Copy the script</button>
+      <textarea id="mail-script" aria-label="Mail helper script" class="code" rows="6" readonly>{{ mail.script }}</textarea></li>
+    <li>Click <b>Deploy → New deployment</b>, choose type <b>Web app</b>, set <b>Execute as: Me</b> and
+      <b>Who has access: Anyone</b>, then <b>Deploy</b>. Allow access when Google asks (it may say the app isn't
+      verified: <b>Advanced → Go to … (unsafe)</b>, since it's your own script).</li>
+    <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>) and paste it here:</li>
+  </ol>
+  <form method="post" action="/connections/mail" autocomplete="off">
+    <input name="address" aria-label="Web app URL" placeholder="https://script.google.com/macros/s/…/exec" required>
+    <div class="actions"><button name="action" value="save">Save and test</button></div>
+  </form>
+  <p class="small muted">Keep the script's address and secret private: together they can send email from your Gmail.
+    Stop it any time at script.google.com (Deploy → Manage deployments → Archive).</p>
+  {% endif %}
+</div>
+
+<div class="card-grid">
+  <div class="card" id="gmail">
+    <h3>Gmail {% if connected %}<span class="chip ok">Connected</span>{% else %}<span class="chip">Not connected</span>{% endif %}</h3>
+    <p class="small muted">Brings in your <b>LinkedIn, Indeed and Naukri job alerts</b> (and Glassdoor, Foundit, Shine, Instahyre, Wellfound, Cutshort),
+      notices <b>"application sent"</b> emails and <b>interview or rejection</b> replies, and suggests the status change for you to confirm.</p>
+    {% if connected %}
+      <dl class="kv">
+        <dt>Account</dt><dd>{{ g.email }}</dd>
+        <dt>Last read</dt><dd>{{ g.last_sync[:16].replace('T', ' ') if g.last_sync else 'not yet' }}</dd>
+        {% if g.last_result %}<dt>Last new emails</dt><dd>{{ g.last_result.emails }} email(s) on {{ (g.last_result_at or g.last_sync)[:16].replace('T', ' ') }}: {{ g.last_result.jobs_found }} jobs in alerts, {{ g.last_result.jobs_added }} new relevant job(s) added, {{ g.last_result.suggestions }} update(s)</dd>{% endif %}
+        <dt>Password stored in</dt><dd>{{ storage }}</dd>
+        <dt>Automatic</dt><dd>{{ 'every morning with the daily job search' if hosted or schedule == 'installed' else 'only when you click Sync (turn on the daily search on Job search)' }}</dd>
+      </dl>
+      <div class="actions">
+        <form method="post" action="/connections/gmail/sync"><button>Sync now</button></form>
+        <form method="post" action="/connections/gmail/disconnect" onsubmit="return confirm('Disconnect Gmail and delete the app password from {{ app_name if hosted else 'this laptop' }}?')"><button class="danger">Disconnect</button></form>
+      </div>
+      <details><summary class="small">Settings</summary>
+        <form method="post" action="/connections/gmail/settings">
+          <label>Look back (days) on each sync</label><input type="number" name="lookback_days" min="1" max="60" value="{{ g.lookback_days or 14 }}">
+          <label>Job platforms to read</label>
+          <div>{% for p in platforms %}<label style="display:inline-flex;gap:6px;margin-right:12px;align-items:center;color:var(--text)">
+            <input type="checkbox" name="platforms" value="{{ p }}" style="width:auto" {{ 'checked' if p in (g.platforms or platforms) }}>{{ p }}</label>{% endfor %}</div>
+          <div class="actions"><button class="secondary">Save</button></div>
+        </form>
+      </details>
+    {% else %}
+      <ol class="small">
+        <li>Turn on 2-Step Verification for your Google account if it isn't on.</li>
+        <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>,
+          name it "{{ app_name }}" and create it. Google shows a 16-letter password.</li>
+        <li>Paste it below. It's checked with Gmail, then stored in {{ storage }}, never in a file {{ app_name }} shares{% if hosted %}, and never in your data download{% endif %}.</li>
+      </ol>
+      <form method="post" action="/connections/gmail" autocomplete="off">
+        <label>Gmail address</label><input name="address" type="email" required placeholder="you@gmail.com">
+        <label>App password</label><input name="app_password" type="password" required placeholder="16 letters, spaces are fine" autocomplete="new-password">
+        <div class="actions"><button>Connect Gmail</button></div>
+      </form>
+      <p class="small muted">You can remove access any time here, or by deleting the app password in your Google account.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>What {{ app_name }} reads, and what it never does</h3>
+    <ul class="small">
+      <li><b>Reads only</b> emails from job platforms and emails about applications, from the last {{ g.lookback_days or 14 }} days.</li>
+      <li><b>Keeps only</b> the subject, sender, date and a short snippet. Never the full email.</li>
+      <li><b>Never</b> marks emails as read, moves, deletes or sends anything. The mailbox is opened read-only.</li>
+      <li><b>Never changes a job on its own</b>: status updates wait for you on the Today page.</li>
+    </ul>
+    <h3 style="margin-top:14px">Why no LinkedIn or Naukri login?</h3>
+    {% if hosted %}<p class="small muted">The app password lets {{ app_name }}'s server open your mailbox. It is used only for the reading above,
+      and you can withdraw it at any time: Disconnect here, or delete it at myaccount.google.com/apppasswords.</p>{% endif %}
+    <p class="small muted">Their terms forbid automated access to accounts, and tools that log in for you get accounts restricted.
+      Your LinkedIn, Indeed and Naukri alerts reach Gmail anyway, so {{ app_name }} reads them there. For a single job, use the
+      <a href="/tools">capture button</a> on the page you're viewing.</p>
+    <p class="small muted">Make the alerts useful: on LinkedIn, Naukri and Indeed, save searches for the job titles you want
+      (they're in your profile) with daily email alerts.</p>
+  </div>
+</div>
+{% if hosted and inbox %}
+<div class="card-grid">
+  <div class="card" id="forwarding">
+    <h3>Forward your job emails</h3>
+    <p class="small">Your own address for job emails:</p>
+    {% if inbox %}<p><code id="inbox">{{ inbox }}</code> <button class="copy" data-copy="{{ inbox }}">Copy</button></p>
+    {% else %}<p class="small warn">Email forwarding isn't set up on this server yet.</p>{% endif %}
+    <p class="small muted">Emails sent here are read like Gmail alerts: <b>LinkedIn, Indeed and Naukri job alerts</b> become jobs,
+      and <b>"application sent", interview and rejection</b> emails become status updates for you to confirm.</p>
+    <ol class="small">
+      <li>In Gmail: Settings → See all settings → <b>Forwarding and POP/IMAP</b> → Add a forwarding address → paste the address above.
+        Gmail sends a confirmation code; it arrives under <a href="#recent-emails">Recent job emails</a> below.</li>
+      <li>Create a filter (Settings → Filters → Create a new filter) with <b>From</b>:
+        <code>jobalerts-noreply@linkedin.com OR naukri.com OR indeed.com OR alert@indeed.com</code>, then choose
+        <b>Forward it to</b> your {{ app_name }} address.</li>
+      <li>Or forward a single email by hand any time.</li>
+    </ol>
+    <p class="small muted">Forwarding needs no password: only the emails you forward reach {{ app_name }}.</p>
+  </div>
+  <div class="card">
+    <h3>What happens to forwarded emails</h3>
+    <ul class="small">
+      <li><b>Keeps only</b> the subject, sender, date and a short snippet, plus the jobs found in alerts.</li>
+      <li><b>Never changes a job on its own</b>: status updates wait for you on the Today page.</li>
+      <li>Stop any time by deleting the forwarding filter in Gmail.</li>
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<h2 id="recent-emails">Recent job emails</h2>
+<div class="table-wrap"><table>
+  <tr><th>Received</th><th>Type</th><th>Email</th><th>Result</th></tr>
+  {% for e in events %}
+  <tr>
+    <td class="small">{{ e.received_at.strftime('%d %b %H:%M') if e.received_at else '' }}</td>
+    <td class="small">{{ {'alert': 'Job alert', 'applied': 'Application sent', 'rejected': 'Not selected', 'interview': 'Interview', 'other': 'Other'}[e.kind] }}{% if e.platform %} · {{ e.platform }}{% endif %}</td>
+    <td class="small">{{ e.subject }}<div class="muted">{{ e.sender }}</div></td>
+    <td class="small">
+      {% if e.kind == 'alert' %}{{ e.jobs_found }} job(s) read, {{ e.jobs_added }} added
+      {% elif e.state == 'pending' %}<span class="warn">waiting on Today</span>
+      {% elif e.state == 'accepted' %}<span class="ok">applied to job</span>
+      {% elif e.state == 'dismissed' %}<span class="muted">dismissed</span>
+      {% else %}<span class="muted">no change needed</span>{% endif %}
+      {% if e.job %}<div><a href="/jobs/{{ e.job.id }}">{{ e.job.title }}</a></div>{% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No job emails read yet.</td></tr>
+  {% endfor %}
+</table></div>
+
+<h2 id="telegram">Telegram</h2>
+<div class="panel">
+  <p class="small">Ask {{ app_name }} from Telegram: <b>/today</b> (what needs doing), <b>/jobs</b> (best new jobs), <b>/week</b>
+    (this week's progress), or send a job link to save it. {{ app_name }}'s alerts arrive there too. The bot answers only your chat
+    and never applies or messages anyone else.</p>
+  {% if hosted %}
+    <p class="small">Connect it from <a href="/account#telegram">Account and privacy</a>.</p>
+  {% elif tg_on and tg.bot %}
+    <dl class="kv"><dt>Bot</dt><dd>@{{ tg.bot }}</dd>
+      <dt>Your chat</dt><dd>{% if tg.chat_id %}linked{% else %}not linked yet: <a href="https://t.me/{{ tg.bot }}?start={{ tg.code }}" target="_blank" rel="noopener">open this link on your phone</a> and press <b>Start</b>{% endif %}</dd></dl>
+    <p class="small muted">The bot answers while {{ app_name }} is running on this laptop.</p>
+    <form method="post" action="/connections/telegram" class="actions">
+      {% if tg.chat_id %}<button name="action" value="test" class="secondary">Send a test message</button>{% endif %}
+      <button name="action" value="disconnect" class="ghost" onclick="return confirm('Disconnect Telegram?')">Disconnect</button>
+    </form>
+  {% else %}
+    <ol class="small">
+      <li>In Telegram, open <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, send <code>/newbot</code>, and pick a name.</li>
+      <li>BotFather replies with a token like <code>123456:ABC…</code>. Paste it here. It's kept in {{ storage }}.</li>
+    </ol>
+    <form method="post" action="/connections/telegram" class="actions" autocomplete="off">
+      <input name="bot_token" type="password" required placeholder="bot token from BotFather" style="max-width:320px" autocomplete="new-password">
+      <button name="action" value="connect">Connect bot</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if discord.can %}
+<h2 id="discord">Discord (optional)</h2>
+<div class="panel">
+  {% if discord.on %}
+  <dl class="kv"><dt>Bot</dt><dd>@{{ discord.bot }}</dd>
+    <dt>Your chat</dt><dd>{% if discord.linked %}linked{% else %}not linked yet: <a href="{{ discord.invite }}" target="_blank" rel="noopener">add the bot to a server of yours</a>,
+      click its name → Message, and send <code>link {{ discord.code }}</code>{% endif %}</dd></dl>
+  <p class="small muted">The same cards and buttons as in Telegram, while {{ app_name }} runs on this computer.</p>
+  <form method="post" action="/connections/discord" class="actions">
+    <button name="action" value="disconnect" class="ghost" onclick="return confirm('Disconnect Discord?')">Disconnect</button></form>
+  {% else %}
+  <ol class="small">
+    <li>Open <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, name it (e.g. My Elakku).</li>
+    <li>Open <b>Bot</b> → <b>Reset Token</b> and copy it. On the same page turn on <b>Message Content Intent</b> and save.</li>
+    <li>Paste the token here. {{ app_name }} then shows the link to add the bot and the code to send it.</li>
+  </ol>
+  <form method="post" action="/connections/discord" class="actions" autocomplete="off">
+    <input name="bot_token" type="password" required placeholder="Discord bot token" aria-label="Discord bot token" style="max-width:320px" autocomplete="new-password">
+    <button name="action" value="connect">Connect bot</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if relay.can %}
+<h2 id="relay">Always on: your bot never sleeps (free)</h2>
+<div class="panel">
+  {% if relay.on %}
+  <p class="small"><b class="{{ 'ok' if relay.ok else 'warn' }}">{{ 'On' if relay.ok else 'Not answering right now' }}.</b>
+    Your bot's taps and the swipe deck go through <code>{{ relay.url }}</code> (set up {{ relay.at }}), and {{ app_name }}
+    collects them whenever it's on. {% if not relay.ok %}{{ app_name }} asks Telegram directly until it answers again.{% endif %}</p>
+  <form method="post" action="/connections/relay" class="actions">
+    <button name="action" value="off" class="ghost" onclick="return confirm('Turn the relay off?')">Turn off</button></form>
+  {% else %}
+  <p class="small">A tiny free helper in your own Cloudflare account takes your bot's taps around the clock, keeps them until
+    {{ app_name }} is on, and shows the swipe deck inside Telegram. Free, no card; it never sleeps, and it can't run out for a
+    month the way Render did. About 5 minutes, once.</p>
+  <ol class="small">
+    <li>Make a free account at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com/sign-up</a> (no card).</li>
+    <li>Open <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">My Profile → API Tokens</a> →
+      <b>Create Token</b> → <b>Edit Cloudflare Workers</b> → <b>Use template</b>. Under Permissions, <b>Add more</b>: Account → <b>D1</b> → <b>Edit</b>.
+      Continue → Create Token, and copy it.</li>
+    <li>Paste it here. {{ app_name }} creates the helper and points your bot at it.</li>
+  </ol>
+  <form method="post" action="/connections/relay" class="actions" autocomplete="off">
+    <input name="token" type="password" required placeholder="Cloudflare API token" aria-label="Cloudflare API token" style="max-width:320px" autocomplete="new-password">
+    <button name="action" value="setup">Set up</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if not hosted %}
+<h2 id="online">Online Elakku: Telegram and forms when this laptop is off</h2>
+<div class="panel">
+  <p class="small">Connect this laptop to your online Elakku once. It hands over its Telegram bot, so Telegram answers you
+    from the online Elakku even when this laptop is off. While the laptop is on, it also fills the company forms you
+    chose there and sends the picture to your phone; after you approve, it submits. Nothing is sent without your approval.</p>
+  {% if online_worker.url %}
+    <dl class="kv"><dt>Online Elakku</dt><dd>{{ online_worker.url }}</dd>
+      {% if online_worker.copied %}<dt>Jobs copied</dt><dd>{{ online_worker.copied.replace('T', ' ') }}</dd>{% endif %}
+      {% if telegram_online %}<dt>Telegram</dt><dd>answered by the online Elakku</dd>{% endif %}</dl>
+    {% if not online_worker.browser %}<p class="small warn">The background browser isn't installed, so this laptop can't fill
+      forms yet: run <code>./setup.sh</code> once.</p>{% endif %}
+    <form method="post" action="/connections/online/copy" class="panel" style="margin:10px 0"
+          onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Copying… (a minute or two)'">
+      <p class="small"><b>Use the online Elakku as your only list.</b> Copies this laptop's jobs, CVs and saved answers there. Jobs
+        it already has are left as they are; nothing online is deleted. Press it again later to copy only what's new.</p>
+      <label class="check"><input type="checkbox" name="profile" checked><span>Also put this laptop's profile online (the online
+        one is kept as a backup)</span></label>
+      <div class="actions"><button>Copy my jobs online</button></div>
+    </form>
+    <form method="post" action="/connections/online" class="actions">
+      <button name="action" value="disconnect" class="ghost" onclick="return confirm('Disconnect this laptop from the online Elakku?')">Disconnect</button>
+    </form>
+  {% else %}
+    {% if online_worker.pair %}
+    <div class="notice" role="status">Waiting for you to press <b>Connect</b> on
+      <a href="{{ online_worker.pair.url }}/pair?code={{ online_worker.pair.code }}" target="_blank" rel="noopener">the online Elakku's page</a>
+      (on this laptop or your phone, signed in). This laptop finishes by itself within a minute after.</div>
+    {% endif %}
+    <form method="post" action="/connections/online/pair" class="actions"
+          onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Opening… (up to a minute if it was asleep)'">
+      <input name="url" value="{{ online_url }}" required style="max-width:280px" aria-label="Online Elakku address">
+      <button>Connect</button>
+    </form>
+    <p class="small muted">The online Elakku opens; sign in if asked and press Connect. No key to copy.</p>
+    <details class="small"><summary>Connect with an extension key instead</summary>
+      <form method="post" action="/connections/online" class="actions" autocomplete="off">
+        <input name="url" value="{{ online_url }}" required style="max-width:280px">
+        <input name="key" type="password" required placeholder="extension key" style="max-width:240px" autocomplete="new-password">
+        <button name="action" value="connect" class="secondary">Connect</button>
+      </form>
+    </details>
+  {% endif %}
+</div>
+{% endif %}
+
+<h2 id="phone">Phone alerts and calendar</h2>
+<div class="panel">
+  <p class="small">Get a phone notification after each daily search that finds jobs, with free <b>ntfy</b>
+    (no account). Install the ntfy app (Android or iPhone), tap <b>+</b>, and subscribe to your topic below.
+    Only job titles, companies and scores are sent, through the ntfy server.</p>
+  {% if phone.enabled %}
+    <p>Your topic: <code id="ntfy-topic">{{ phone.topic }}</code> <button type="button" class="copy ghost" data-copy-from="ntfy-topic">Copy</button>
+      <span class="small muted">on {{ phone.server }}</span></p>
+    <p class="small muted">Keep the topic private: anyone who knows it can read your alerts.</p>
+  {% endif %}
+  <form method="post" action="/connections/phone" class="actions">
+    <input type="hidden" name="server" value="{{ phone.server or 'https://ntfy.sh' }}">
+    {% if phone.enabled %}
+      <button name="action" value="test">Send a test alert</button>
+      <button name="action" value="new_topic" class="secondary">New topic</button>
+      <button name="action" value="off" class="ghost">Turn off</button>
+    {% else %}
+      <button name="action" value="save">Turn on phone alerts</button>
+    {% endif %}
+  </form>
+  <p class="small"><b>Calendar:</b> each job's <b>Track</b> tab has <b>Add to Google Calendar</b> buttons for its interviews and
+    follow-up. Or <a href="/calendar.ics">download elakku.ics</a> with all of them for Outlook or your phone{% if hosted %};
+    for a calendar that updates itself, create a link in <a href="/account#calendar">Account and privacy</a>{% endif %}.</p>
+</div>
+
+{% if not hosted %}
+<h2 id="devices">Other devices: phone and laptops</h2>
+<div class="panel">
+  <p class="small">Use {{ app_name }} from your phone or another laptop while this computer is on. On this computer no
+    password is asked; every other device signs in with your password and stays signed in for 30 days.</p>
+  {% set allowed = (saved_host or listen_host) == '0.0.0.0' %}
+  <dl class="kv">
+    <dt>Password</dt><dd>{{ 'set' if has_password else 'not set: other devices are kept out' }}</dd>
+    <dt>Other devices</dt><dd>{% if listen_host == '0.0.0.0' %}allowed{% else %}only this computer can connect{% endif %}
+      {% if saved_host and saved_host != listen_host %}<span class="warn">(restart {{ app_name }} to apply your change)</span>{% endif %}</dd>
+    {% if remote %}<dt>This device</dt><dd>signed in</dd>{% endif %}
+  </dl>
+
+  <form method="post" action="/connections/devices">
+    <input type="hidden" name="action" value="password">
+    {% if has_password and remote %}<label>Current password</label><input type="password" name="current" autocomplete="current-password" required>{% endif %}
+    <div class="grid2">
+      <div><label>{{ 'New password' if has_password else 'Password' }}</label><input type="password" name="password" minlength="8" autocomplete="new-password" required></div>
+      <div><label>Type it again</label><input type="password" name="confirm" minlength="8" autocomplete="new-password" required></div>
+    </div>
+    <div class="actions"><button>{{ 'Change password' if has_password else 'Set password' }}</button>
+      <span class="small muted">At least 8 characters. A long phrase is easiest on a phone.</span></div>
+  </form>
+
+  {% if not remote %}
+  <form method="post" action="/connections/devices" class="actions">
+    {% if not allowed %}
+      <button name="action" value="allow" {{ 'disabled' if not has_password }}>Allow my other devices</button>
+      {% if not has_password %}<span class="small muted">Set a password first.</span>{% endif %}
+    {% else %}
+      <button name="action" value="local_only" class="secondary">Only this computer</button>
+    {% endif %}
+    {% if has_password %}
+      <button name="action" value="sign_out_all" class="ghost">Sign out all other devices</button>
+      <button name="action" value="remove_password" class="ghost" onclick="return confirm('Remove the password? Other devices will be kept out until you set one.')">Remove password</button>
+    {% endif %}
+  </form>
+  {% else %}
+  <form method="post" action="/connections/devices" class="actions"><button name="action" value="sign_out_all" class="ghost">Sign out all other devices</button></form>
+  {% endif %}
+
+  {% if listen_host == '0.0.0.0' and links %}
+  <p class="small"><b>Open on your other device:</b></p>
+  <dl class="kv">{% for l in links %}<dt>{{ l.label }}</dt><dd><code>{{ l.url }}</code> <button type="button" class="copy ghost" data-copy="{{ l.url }}">Copy</button></dd>{% endfor %}</dl>
+  {% endif %}
+  <details class="small"><summary>Away from home: Tailscale (free, private)</summary>
+    <p>The Wi-Fi link only works on the same network. To reach {{ app_name }} from anywhere without putting it on the internet,
+      install <b>Tailscale</b> on this computer (<code>curl -fsSL https://tailscale.com/install.sh | sh</code>, then
+      <code>sudo tailscale up</code>) and the Tailscale app on your phone, signed in to the same account. A
+      "Tailscale" link then appears above. Traffic between your devices is encrypted, and nobody else can reach it.</p>
+    <p class="muted">On public Wi-Fi (cafés, college), use the Tailscale link rather than the Wi-Fi one.</p>
+  </details>
+</div>
+
+<h2 id="ai-apps">AI apps: Claude and ChatGPT</h2>
+<div class="panel">
+  <p class="small">Let Claude or ChatGPT use {{ app_name }}: "what should I do today?", "find remote jobs above 70",
+    "build a CV for job 12", "mark job 5 as applied". They can read your jobs and profile, add jobs, update statuses and
+    build CV drafts for your review. <b>They can't send, submit or apply to anything</b>: those tools don't exist.</p>
+
+  <h3>Claude Desktop (free, stays on this computer)</h3>
+  <p class="small muted">Claude Desktop → Settings → Developer → Edit Config, add this, then restart Claude Desktop.</p>
+  <pre class="jd" id="claude-config">{{ claude_config }}</pre>
+  <div class="actions"><button type="button" class="copy" data-copy-from="claude-config">Copy</button></div>
+
+  <h3>ChatGPT (paid plans, developer mode)</h3>
+  <p class="small muted">ChatGPT runs in the cloud and can't reach this computer directly, so it needs a secure tunnel.
+    Start the server with a secret token, expose it with a tunnel (OpenAI's Secure MCP Tunnel or ngrok), then in ChatGPT
+    → Settings → Apps → Developer mode, add the tunnel URL ending in <code>/mcp</code> with the token. Stop the tunnel when you're done.</p>
+  <pre class="jd">export ELAKKU_MCP_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+{{ root }}/.venv/bin/python -m app.mcp_server --http --port 8765</pre>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,62 @@
+{# Approved jobs, each with the one thing left to do: send the email, or finish on the job site (app/ready.py). #}
+{% for r in rows %}{% set j = r.job %}
+<article class="panel rd-card" id="ready-{{ j.id }}">
+  <div class="rd-head">
+    <div>
+      <h2 class="rd-title"><a href="/jobs/{{ j.id }}">{{ j.title }}</a></h2>
+      <div class="muted">{{ j.company }}{% if j|place %} · {{ j|place }}{% endif %}</div>
+    </div>
+    <div class="rd-meta">{{ score_badge(j.score) }}<span class="chip">{{ r.channel.label }}</span></div>
+  </div>
+  <p class="small muted">CV v{{ r.cv.version }} approved · <a href="/cv/{{ r.cv.id }}">see it</a>
+    {% if r.files.cv1 %} · <a href="/files/{{ r.files.cv1 }}">1-page PDF</a>{% endif %}
+    {% if r.files.cv2 %} · <a href="/files/{{ r.files.cv2 }}">2-page PDF</a>{% endif %}
+    {% if r.files.cover %} · <a href="/files/{{ r.files.cover }}">cover letter</a>{% endif %}</p>
+  {% if r.knockouts %}<ul class="knockouts">{% for k in r.knockouts %}
+    <li class="{{ k.level }}"><b>{{ 'Likely to stop it:' if k.level == 'stop' else 'Check first:' }}</b> {{ k.text }}</li>{% endfor %}</ul>{% endif %}
+
+  {% if r.kind == 'email' %}{% set e = r.email %}
+    {% if e.blockers %}<p class="notice warn">{{ e.blockers|join(' ') }}</p>
+    {% elif e.can_send %}
+    <form method="post" action="/jobs/{{ j.id }}/send" class="rd-email">
+      <input type="hidden" name="back" value="/approve">
+      <label for="to-{{ j.id }}">To</label><input id="to-{{ j.id }}" name="to" type="email" value="{{ e.to }}" required>
+      <p class="small"><b>Subject:</b> {{ e.subject }}</p>
+      <label for="body-{{ j.id }}">Email text</label>
+      <textarea id="body-{{ j.id }}" name="body" rows="12">{{ e.body }}</textarea>
+      {% if e.needs_line %}<p class="small warn">Replace the <code>[ADD: …]</code> line with one sentence of your own on why this company. Send stays off until you do.</p>{% endif %}
+      <p class="small">Attached: {{ e.files|join(', ') }}{% if r.files.cover %} <label class="inline-check"><input type="checkbox" name="with_letter"> and the cover letter</label>{% endif %}</p>
+      <div class="actions"><button class="rd-send" data-needs-line="{{ 'yes' if e.needs_line }}">Send from my Gmail</button>
+        <span class="small muted">Sent only when you press it, at most {{ daily_limit }} a day ({{ sent_today }} today). The job is then marked Applied.</span></div>
+    </form>
+    {% else %}
+    <ol class="rd-steps">
+      <li><a class="btn" href="{{ e.mailto }}">Open email draft</a> <span class="small muted">to {{ e.to or 'the employer' }}, in your own mail app</span></li>
+      <li>Attach the <a href="/files/{{ r.files.cv2 }}">2-page CV</a>{% if e.needs_line %}, and replace the <code>[ADD: …]</code> line with one sentence of your own{% endif %}. Then send it.</li>
+      <li><form method="post" action="/jobs/{{ j.id }}/applied" class="inline"><input type="hidden" name="channel" value="email"><input type="hidden" name="back" value="/approve">
+        <input type="hidden" name="cv_version" value="v{{ r.cv.version }} 2-page"><button class="secondary">I sent it</button></form>
+        <span class="small muted">{{ app_name }} tracks it and reminds you to follow up. Or <a href="/connections#mail">set up sending from {{ app_name }}</a> for one-click Send.</span></li>
+    </ol>
+    {% endif %}
+  {% else %}
+    <ol class="rd-steps">
+      <li>{% if r.link %}<a class="btn" href="{{ r.link }}" target="_blank" rel="noopener">Open the application form</a>{% else %}<span class="warn">No apply link saved: <a href="/jobs/{{ j.id }}">add it on the job page</a>.</span>{% endif %}
+        <span class="small muted">{{ channels[r.key].label if r.key in channels else r.channel.label }}, in a new tab</span></li>
+      <li>On the form, click the <b>{{ app_name }} extension</b>, then <b>Fill this application form</b> and <b>Attach my CV</b>.
+        <span class="small muted">No extension yet? <a href="/tools">Get it here</a>, or use the <a href="/files/{{ r.files.cv1 }}">1-page CV</a> and the <a href="/jobs/{{ j.id }}#apply">answers</a>.</span></li>
+      <li>Answer the questions outlined in orange, check everything and press <b>Submit</b> yourself. The extension records the application here.</li>
+    </ol>
+    <form method="post" action="/jobs/{{ j.id }}/applied" class="rd-done small"><input type="hidden" name="channel" value="{{ r.key }}"><input type="hidden" name="back" value="/approve">
+      <input type="hidden" name="cv_version" value="v{{ r.cv.version }}">Applied without the extension? <button class="ghost">I applied</button></form>
+  {% endif %}
+</article>
+{% endfor %}
+<script>
+// Send stays off while the email still has the [ADD: ...] line to write
+document.querySelectorAll(".rd-email").forEach((f) => {
+  const body = f.querySelector("textarea"), send = f.querySelector(".rd-send");
+  const check = () => { send.disabled = /\[(ADD|CHECK):[^\]]*\]/.test(body.value); };
+  body.addEventListener("input", check);
+  check();
+});
+</script>

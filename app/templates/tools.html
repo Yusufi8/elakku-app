@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set trail = [("/more", "More")] %}{% set trail_phone_only = true %}
+{% block title %}Apply tools · {{ app_name }}{% endblock %}
+{% block content %}
+<h1>Apply tools</h1>
+
+<h2>Browser extension: save jobs, fill forms, record applications</h2>
+<div class="panel">
+  <p class="small">For Chrome, Edge and Brave. <b>Save this job</b> adds the page you're on, scored. <b>Fill this application
+    form</b> fills the empty boxes it recognises from your profile (and, for a job you saved, its answers and cover letter),
+    outlines them in blue, and can attach your approved CV. It reads Workday, Greenhouse, Lever, LinkedIn Easy Apply and
+    Naukri forms, and answers Yes/No questions about visa sponsorship, the right to work and relocation only when Elakku's
+    visa check for that job is clear. Required questions it can't answer are outlined in orange and listed for you.
+    When you press Submit on a saved job's form, the application is recorded here with the date, the site and the CV.
+    It never changes a box that has text, and <b>presses Submit only if you turn on Submit for me</b> (on
+    <a href="/connections#sending">Connections → Sending and automation</a>): then only in the Apply queue, on simple Greenhouse, Lever, Ashby and Workable
+    forms, after every check and a 10-second countdown you can stop.</p>
+  <p class="small">The <b>Apply queue</b> (in the extension's menu) opens each job whose CV you approved and fills its form by
+    itself, step by step (Workday's in-page steps too), choosing answers in custom dropdowns, with the CV attached. Answers you type into questions it couldn't fill are kept as
+    <a href="/answers">saved answers</a> and used on the next form that asks the same.</p>
+  <ol class="small">
+    <li><a href="/extension.zip">Download the extension</a> and unzip it.</li>
+    <li>Open <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>), turn on <b>Developer mode</b>, click <b>Load unpacked</b>
+      and choose the <code>elakku-extension</code> folder.</li>
+    <li>{% if hosted %}Open the extension's Settings, enter <code>{{ public_url or 'this site\'s address' }}</code> and the key from
+      <a href="/account#extension">Account and privacy</a>.{% else %}Pin it from the puzzle-piece menu. It works with {{ app_name }} on this laptop straight away.{% endif %}</li>
+  </ol>
+</div>
+
+<h2>1. Capture button: save any job without installing anything</h2>
+<div class="panel">
+  <p>Drag this button to your browser's bookmarks bar (show it with <b>Ctrl+Shift+B</b>):</p>
+  <p><a class="bookmarklet" href="{{ bookmarklet }}" onclick="alert('Drag me to the bookmarks bar, then click me on a job page.'); return false;">+ {{ app_name }}</a></p>
+  <ol class="small">
+    <li>Open a job on LinkedIn, Naukri, Indeed, Glassdoor, a company site, anywhere.</li>
+    <li>Optional but better: select the job description text with your mouse.</li>
+    <li>Click <b>+ {{ app_name }}</b> in the bookmarks bar. A {{ app_name }} tab opens with the job filled in; check it and click <b>Add and score</b>.</li>
+  </ol>
+  <p class="small muted">It reads only the page you are looking at, in your own browser, when you click it, the same as copy and paste.
+    Nothing goes anywhere except your own {% if hosted %}{{ app_name }} account{% else %}{{ app_name }} on this laptop. {{ app_name }} must be running{% endif %}.</p>
+</div>
+
+<h2>2. Naukri and LinkedIn profile kit</h2>
+<div class="panel">
+  <p class="small muted">Recruiters find you on Naukri and LinkedIn by keyword search, and apps send your profile with each application.
+    These lines come only from your master profile.</p>
+  <label>Naukri resume headline ({{ kit.naukri_headline|length }}/250) <button class="copy" data-copy="{{ kit.naukri_headline }}">Copy</button></label>
+  <div>{{ kit.naukri_headline }}</div>
+  <label>Naukri key skills ({{ kit.naukri_key_skills|length }}) <button class="copy" data-copy="{{ kit.naukri_key_skills|join(', ') }}">Copy</button></label>
+  <div>{% for k in kit.naukri_key_skills %}<span class="chip">{{ k }}</span>{% endfor %}</div>
+  <label>LinkedIn headline ({{ kit.linkedin_headline|length }}/220) <button class="copy" data-copy="{{ kit.linkedin_headline }}">Copy</button></label>
+  <div>{{ kit.linkedin_headline }}</div>
+  <p class="small muted">Upload the 1-page ATS base CV (Resumes page) as your resume on Naukri and LinkedIn: apps send that file with Easy Apply / Apply.</p>
+</div>
+
+<h2>3. Your details for application forms</h2>
+<div class="panel">
+  <dl class="kv">{% for k, v in quick %}<dt>{{ k }}</dt><dd>{{ v }} <button class="copy" data-copy="{{ v }}">Copy</button></dd>{% endfor %}</dl>
+</div>
+
+<h2>How applying works in {{ app_name }}</h2>
+<div class="panel small">
+  <ol>
+    <li><b>Find:</b> Job search runs every day; the capture button and job-alert emails add the rest.</li>
+    <li><b>Check fit:</b> every job gets a 100-point score with reasons, including the visa check.</li>
+    <li><b>Create:</b> one click makes a 1-page ATS CV, a 2-page CV, a cover letter and answers, from your facts only.</li>
+    <li><b>Apply:</b> the job page tells you which CV to use for that channel (portal, company system, website, email) and the steps.
+      You submit yourself.</li>
+    <li><b>Track:</b> "I've applied" records the channel, date and CV, and sets a follow-up reminder. The Today page lists what's due.</li>
+  </ol>
+</div>
+{% endblock %}
