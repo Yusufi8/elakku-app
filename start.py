@@ -163,11 +163,40 @@ def _quiet() -> bool:
     return os.environ.get("ELAKKU_LAUNCHER_CHECK") == "1" or os.environ.get("ELAKKU_NO_BROWSER") == "1"
 
 
+def app_browser(env=os.environ, exists=os.path.exists, which=None, system: str = "") -> str:
+    """Chrome, Edge, Chromium or Brave, if installed: Elakku then opens in its own window like an app, with no tabs
+    or address bar (`--app`). "" when there's none, or with ELAKKU_APP_WINDOW=0 (then the usual browser opens)."""
+    import shutil
+    which = which or shutil.which
+    system = system or ("windows" if os.name == "nt" else "mac" if sys.platform == "darwin" else "linux")
+    if env.get("ELAKKU_APP_WINDOW") == "0":
+        return ""
+    if system == "windows":
+        roots = [env.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+        found = [root.rstrip("\\") + "\\" + sub for root in roots if root for sub in (
+            r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe",
+            r"BraveSoftware\Brave-Browser\Application\brave.exe")]
+    elif system == "mac":
+        found = [f"/Applications/{a}.app/Contents/MacOS/{a}" for a in ("Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser")]
+    else:
+        found = [which(n) or "" for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+                                          "microsoft-edge", "brave-browser")]
+    return next((f for f in found if f and exists(f)), "")
+
+
 def open_browser(url: str) -> bool:
     if _quiet():
         return False
     if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         return False  # no desktop: a text browser would take over this window
+    app = app_browser()
+    if app:
+        try:  # its own window, like an app; the browser keeps running if this window closes
+            subprocess.Popen([app, f"--app={url}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=os.name != "nt")
+            return True
+        except OSError:
+            pass
     import webbrowser
     try:
         return webbrowser.open(url)

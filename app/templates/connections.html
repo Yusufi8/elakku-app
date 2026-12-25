@@ -379,6 +379,17 @@
     for a calendar that updates itself, create a link in <a href="/account#calendar">Account and privacy</a>{% endif %}.</p>
 </div>
 
+<h2 id="phone">On your phone</h2>
+<div class="panel">
+  <h3 id="android">Android app</h3>
+  <p class="small">{% include "_android_app.html" %}</p>
+  <p class="small"><b>iPhone</b>: open {{ app_name }} in Safari → Share → <b>Add to Home Screen</b>; it then opens like an app.</p>
+  {% if not hosted %}
+  <h3 id="own-online">Your own online copy</h3>
+  <p class="small">{% include "_own_online.html" %}</p>
+  {% endif %}
+</div>
+
 {% if not hosted %}
 <h2 id="devices">Other devices: phone and laptops</h2>
 <div class="panel">

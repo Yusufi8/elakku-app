@@ -51,6 +51,7 @@ LEASE_MINUTES = 75  # more than two saves apart (SYNC_MINUTES, 30): a copy that 
 # Written once the start-up restore has finished. Until then nothing is saved, so an empty server that couldn't
 # reach the storage never replaces good snapshots with nothing.
 RESTORED = HOSTED_ROOT / ".sync-restored"
+STARTED = HOSTED_ROOT / ".sync-started"  # the snapshot this copy was started from (RESTORED moves on with each save)
 
 
 def enabled() -> bool:
@@ -195,8 +196,31 @@ def handover_asked(r=None) -> str:
     fresh = datetime.now(timezone.utc) - at < timedelta(minutes=HANDOVER_MINUTES)
     if not fresh or d.get("by") in ("", HOLDER) or _state.get("answered") == d["at"]:
         return ""
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    try:
+        started = _when(STARTED.read_text().strip()) if STARTED.exists() else None
+    except ValueError:
+        started = None
+    if started and started > at:
+        # This copy started from data saved after the request, so it has been answered (25 Dec: the laptop copy,
+        # started again with GitHub's result, read the same request a second time and waited an hour for nothing).
+        return ""
     _state["answered"] = d["at"]
     return d["by"]
+
+
+def handover_done(r=None) -> None:
+    """GitHub's search withdraws its request once it has saved, or when it gives up waiting (a laptop that wakes up
+    later would otherwise step aside for a search that never comes)."""
+    r = r or remote()
+    if HANDOVER in r.names():
+        r.put({}, [HANDOVER])
+
+
+def took_back() -> bool:
+    """Whether a laptop copy that stepped aside is starting again without newer data (the search saved nothing)."""
+    return bool(_state.get("handed_over")) and time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60
 
 
 def paused() -> bool:
@@ -297,6 +321,7 @@ def restore() -> str:
             out.write_bytes(content)
             count += 1
     RESTORED.write_text(names[-1])  # what this copy started from: save() checks nobody saved after it
+    STARTED.write_text(names[-1])
     return f"Restored {count} file(s) from {names[-1]}." + (f" {missing} file(s) couldn't be found." if missing else "")
 
 

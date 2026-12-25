@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elakku: a free job-search assistant that asks before it sends</title>
+<meta name="description" content="Elakku finds jobs every day, scores them, makes a CV for each from your own facts, applies after your tap and tracks every reply. Free and open source.">
+<meta name="theme-color" content="#2f5bd3">
+<link rel="icon" href="icon.png">
+<style>
+:root { --bg:#f5f6f8; --panel:#fff; --text:#1b2130; --muted:#5f6878; --line:#e3e6ec; --accent:#2f5bd3; --on-accent:#fff;
+  --accent-soft:#e9efff; --good:#18794e; --chip:#eef1f6; --radius:12px; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#12151b; --panel:#1a1e26; --text:#e7eaf0; --muted:#9aa3b2; --line:#2b313c; --accent:#7fa2ff; --on-accent:#0b1530;
+    --accent-soft:#243259; --good:#5cc98f; --chip:#262c37; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--panel); padding: 8px 12px; border-radius: 8px; }
+.skip:focus { left: 8px; z-index: 10; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--text); text-decoration: none; }
+.brand img { width: 32px; height: 32px; border-radius: 9px; }
+nav { display: flex; gap: 4px 14px; flex-wrap: wrap; margin-left: auto; }
+nav a { color: var(--text); text-decoration: none; padding: 10px 2px; font-size: 15px; }
+nav a:hover { color: var(--accent); }
+.hero { padding: 48px 0 24px; }
+.hero h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 0 0 14px; letter-spacing: -.02em; max-width: 760px; }
+.hero p { font-size: 18px; color: var(--muted); max-width: 680px; margin: 0 0 22px; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 10px; font-weight: 600;
+  text-decoration: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 15px; cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+section { padding: 28px 0; scroll-margin-top: 64px; }
+h2 { font-size: 26px; margin: 0 0 8px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+.lead { color: var(--muted); margin: 0 0 18px; max-width: 720px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.card p { margin: 0 0 10px; }
+.card p:last-child { margin-bottom: 0; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.steps li { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; counter-increment: s; }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+.cmd { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; background: var(--chip); border-radius: 8px; padding: 10px 12px;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cmd button { flex: none; }
+.muted { color: var(--muted); font-size: 14px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent);
+  padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 18px; margin-bottom: 10px; }
+summary { cursor: pointer; font-weight: 600; min-height: 48px; display: flex; align-items: center; }
+details p { margin: 0 0 14px; }
+footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: 14px; }
+#copied { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+  padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#copied.on { opacity: 1; }
+@media (max-width: 560px) { header { position: static; } header .wrap { gap: 0; padding-top: 6px; }
+  nav { margin-left: 0; width: 100%; flex-wrap: nowrap; overflow-x: auto; gap: 16px; } nav a { white-space: nowrap; }
+  .hero { padding-top: 24px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Elakku</a>
+    <nav aria-label="Sections">
+      <a href="#install">Install</a><a href="#phone">Phone</a><a href="#online">Online</a><a href="#privacy">Privacy</a>
+      <a href="https://github.com/Yusufi8/elakku-app">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap" id="top">
+  <section class="hero">
+    <h1>A free job-search assistant that does the work, and asks before it sends anything.</h1>
+    <p>Elakku finds jobs for you every day and scores each one out of 100, with the reasons. It makes a CV for each job
+      from your own facts, never invented ones. After your tap it applies by email or fills the company's form, then
+      follows every reply. It works for any field and any country.</p>
+    <div class="btns">
+      <a class="btn primary" href="#install">Install it, free</a>
+      <a class="btn" href="https://github.com/Yusufi8/elakku-app/releases/latest">Downloads</a>
+      <span class="muted">Windows, macOS, Linux and Android · open source (AGPL-3.0)</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="day">
+    <h2 id="day">How a day with Elakku works</h2>
+    <ol class="steps">
+      <li><h3>Morning</h3>New jobs arrive in Telegram or on the page, best first. Say yes or no, or swipe.</li>
+      <li><h3>Your CV</h3>For each yes, a CV made for that job from your profile. Read it as pictures, then tap the green button.</li>
+      <li><h3>It applies</h3>By email from your own Gmail, or it fills the company's form for you to check and submit.
+        For job sites you get a ready kit.</li>
+      <li><h3>It follows up</h3>It reads replies and interview invitations from Gmail, and drafts a follow-up after a week.</li>
+    </ol>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <h2 id="install-h">Install</h2>
+    <p class="lead">One line installs Elakku, starts it and opens it in your browser at <code>http://127.0.0.1:8000</code>.
+      It needs no admin rights and installs Python if your computer has none. A guide then takes you through six short
+      steps: your CV, the jobs you want, the places, the AI, your phone and your email.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Windows</h3>
+        <p class="muted">Start menu → type <b>PowerShell</b> → paste this, then press Enter:</p>
+        <div class="cmd"><code id="cmd-win">irm https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.ps1 | iex</code>
+          <button class="btn" type="button" data-copy="cmd-win" aria-label="Copy the Windows command">Copy</button></div>
+      </div>
+      <div class="card">
+        <h3>macOS and Linux</h3>
+        <p class="muted">Open <b>Terminal</b> → paste this, then press Enter:</p>
+        <div class="cmd"><code id="cmd-unix">curl -fsSL https://raw.githubusercontent.com/Yusufi8/elakku-app/main/install/install.sh | bash</code>
+          <button class="btn" type="button" data-copy="cmd-unix" aria-label="Copy the macOS and Linux command">Copy</button></div>
+      </div>
+      <div class="card">
+        <h3>No terminal at all</h3>
+        <p>Download the zip from <a href="https://github.com/Yusufi8/elakku-app/releases/latest">the newest release</a>,
+          unzip it, and double-click <b>Elakku-Windows.cmd</b>, <b>Elakku-macOS.command</b> or <b>Elakku-Linux.sh</b>.</p>
+        <p class="muted"><a href="https://github.com/Yusufi8/elakku-app/blob/main/install/README.md">Step by step, with what to do if your computer warns you</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="phone" aria-labelledby="phone-h">
+    <h2 id="phone-h">On your phone</h2>
+    <p class="lead">Elakku runs on your computer or your own online copy. Your phone reaches it in any of these ways.</p>
+    <div class="grid">
+      <div class="card"><h3>Telegram <span class="tag">recommended</span></h3>
+        <p>New jobs, your CVs as pictures, and one button to approve, wherever you are. You connect it in the guide's
+          fifth step.</p></div>
+      <div class="card"><h3>Android app</h3>
+        <p><a href="https://github.com/Yusufi8/elakku-app/releases/latest/download/Elakku-Android.apk">Download Elakku-Android.apk</a>,
+          open it, and type your Elakku's address, or tap <b>Open in the app</b> on Elakku's phone page.</p>
+        <p class="muted">Your browser asks once whether it may install apps. <a href="https://github.com/Yusufi8/elakku-app/blob/main/android/README.md">About the app</a></p></div>
+      <div class="card"><h3>iPhone</h3>
+        <p>Open your Elakku's address in Safari → Share → <b>Add to Home Screen</b>. It then opens like an app.</p></div>
+      <div class="card"><h3>From anywhere, with your computer on</h3>
+        <p><b>Share a private link</b> on Elakku's last guide step gives an https link and a QR code. It's free and needs
+          no account, and every device signs in with your password.</p></div>
+    </div>
+  </section>
+
+  <section id="online" aria-labelledby="online-h">
+    <h2 id="online-h">Always online, with your computer off</h2>
+    <p class="lead">Put your own copy on Render's free plan. Your data is kept locked in your own private Hugging Face
+      dataset, which is also free. It takes about 15 minutes plus the first build.</p>
+    <div class="btns">
+      <a href="https://render.com/deploy?repo=https://github.com/Yusufi8/elakku-app"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render" height="40"></a>
+      <a class="btn" href="https://github.com/Yusufi8/elakku-app/blob/main/deploy/render/README.md">The guide</a>
+    </div>
+    <p class="muted">A free server sleeps after 15 quiet minutes and takes about a minute to wake up. Elakku keeps itself
+      inside the free plan's monthly allowance.</p>
+  </section>
+
+  <section aria-labelledby="ai-h">
+    <h2 id="ai-h">Free AI, your choice</h2>
+    <div class="grid">
+      <div class="card"><h3>On your computer</h3><p>A local model (Ollama), downloaded from Elakku's page with one button.
+        Nothing leaves your computer. Best with 8 GB of memory or more.</p></div>
+      <div class="card"><h3>A free key</h3><p>Groq, Gemini or OpenRouter's free models, in three steps each. Gemini's free
+        tier may use your text for training, and Elakku says so where you choose.</p></div>
+      <div class="card"><h3>None</h3><p>Scoring, CVs and tracking work without any AI. The AI only helps with wording and
+        reading postings.</p></div>
+    </div>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-h">
+    <h2 id="privacy-h">Your data, your approval</h2>
+    <div class="grid">
+      <div class="card"><h3>Nothing goes out without your tap</h3><p>No email is sent and no form is submitted until you
+        approve it. A test mode sends everything to you instead.</p></div>
+      <div class="card"><h3>It stays yours</h3><p>Your data lives on your computer, or in your own online copy and your own
+        locked storage. There is no Elakku company server.</p></div>
+      <div class="card"><h3>No bots on job sites</h3><p>For LinkedIn, Indeed and Naukri you get the CV and ready answers,
+        and you press their Apply button yourself. Their rules forbid bots.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="faq-h">
+    <h2 id="faq-h">Questions</h2>
+    <details><summary>Is it really free?</summary><p>Yes. The code is free and open source (AGPL-3.0). Everything it uses
+      has a free plan with no card: the local AI or free keys, Telegram, Gmail, Render and Hugging Face.</p></details>
+    <details><summary>What computer do I need?</summary><p>Windows 10 or 11, macOS, or Linux, with about 1 GB of free disk
+      space. The local AI needs 8 GB of memory or more and about 2 GB more disk. Without it, use a free key.</p></details>
+    <details><summary>Which jobs and countries?</summary><p>Any field and any country. You say which jobs and where in the
+      guide. It also checks visa needs for the UK, the Netherlands, the EU Blue Card and the Gulf.</p></details>
+    <details><summary>Will it apply without asking me?</summary><p>No. It prepares everything and waits for your tap. You
+      can let it send emails by itself later, but that setting is off unless you turn it on.</p></details>
+    <details><summary>Where is my CV kept?</summary><p>On your computer, in Elakku's own folder. An online copy keeps it
+      in a private dataset only you can open, locked with a key that only your copy has.</p></details>
+  </section>
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    Elakku is free software under the <a href="https://github.com/Yusufi8/elakku-app/blob/main/LICENSE">AGPL-3.0</a>.
+    <a href="https://github.com/Yusufi8/elakku-app">Source code</a> ·
+    <a href="https://github.com/Yusufi8/elakku-app/issues">Report a problem</a> ·
+    <a href="https://github.com/Yusufi8/elakku-app/releases/latest">Downloads</a>
+  </div>
+</footer>
+<div id="copied" role="status" aria-live="polite"></div>
+<script>
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  const text = document.getElementById(b.dataset.copy).textContent.trim();
+  try { await navigator.clipboard.writeText(text); }
+  catch { const r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.copy));
+          const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); }
+  const t = document.getElementById("copied"); t.textContent = "Copied"; t.classList.add("on");
+  setTimeout(() => t.classList.remove("on"), 1600);
+}));
+</script>
+</body>
+</html>

@@ -114,6 +114,18 @@ def get_secret(name: str) -> str | None:
     return value
 
 
+_told: set[str] = set()
+
+
+def _keyring_trouble(e: Exception) -> None:
+    """Said once per kind of trouble: a background service often has no keyring at all (then the encrypted file is
+    used), and a warning on every read filled the log."""
+    kind = type(e).__name__
+    if kind not in _told:
+        _told.add(kind)
+        log.warning("The system keyring didn't answer (%s): using the encrypted file instead (said once)", kind)
+
+
 def _read_secret(name: str) -> str | None:
     kr = _keyring()
     if kr:
@@ -126,7 +138,7 @@ def _read_secret(name: str) -> str | None:
                 kr.set_password(SERVICE, name, value)
                 return value
         except Exception as e:
-            log.warning("Keyring read failed (%s)", type(e).__name__)
+            _keyring_trouble(e)
     value = _read_fallback().get(name)
     if isinstance(value, str) and value.startswith("enc:") and _lock():
         from cryptography.fernet import InvalidToken

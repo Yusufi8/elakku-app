@@ -113,6 +113,7 @@ def main() -> None:
             if not sync.held_by_other(r):
                 print("It let go: searching here with its newest data.", flush=True)
                 return
+        sync.handover_done(r)  # withdrawn, so a laptop that wakes later doesn't wait for a search that won't come
         print("It didn't answer (asleep or closed): no search this time.", flush=True)
     elif a.command == "fallback":
         # GitHub's daily-search workflow runs this only while the server is suspended (.github/workflows/daily.yml), so
@@ -133,6 +134,10 @@ def main() -> None:
             print(sync.save() or "Nothing new to save.", flush=True)
         finally:
             sync.give_up_lease()
+            try:
+                sync.handover_done()  # answered (or not needed): the laptop copy mustn't read it again
+            except Exception as e:
+                print(f"Couldn't withdraw the request to the laptop copy ({e}); it expires in {sync.HANDOVER_MINUTES} minutes.", flush=True)
     elif a.command in ("search", "backup", "scheduler"):
         from . import jobs
         {"search": jobs.search_all, "backup": jobs.backup, "scheduler": jobs.scheduler}[a.command]()

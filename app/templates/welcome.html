@@ -251,9 +251,10 @@
         <form method="post" action="/share" class="actions"><input type="hidden" name="next" value="/welcome?step=6"><button name="action" value="start" class="secondary">Share a private link</button></form>
       {% endif %}</li>
     {% endif %}
-    <li><b>As an app</b>: open {{ app_name }}'s link on the phone in Chrome (Android) or Safari (iPhone) → menu → <b>Add to Home screen</b>.
+    <li><b>Android app</b> (free): {% include "_android_app.html" %}</li>
+    <li><b>iPhone, or Android without the app</b>: open {{ app_name }}'s link in Safari or Chrome → menu → <b>Add to Home screen</b>.
       It then opens like an app.</li>
-    <li><b>Always online, without this computer</b>: put your own copy online for free (Render): <a href="{{ project_url }}/blob/main/deploy/render/README.md" target="_blank" rel="noopener">the guide</a>.</li>
+    <li><b>Always online, without this computer</b>: {% include "_own_online.html" %}</li>
   </ul>
 
   <form method="post" action="/welcome/done" class="actions wizard-nav">

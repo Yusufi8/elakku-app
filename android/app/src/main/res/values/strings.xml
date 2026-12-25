@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Elakku</string>
+    <string name="address_label">Your Elakku\'s address</string>
+    <string name="address_hint">https://your-elakku.onrender.com</string>
+    <string name="address_help">Find it on the last step of Elakku\'s welcome guide, or under Connections → Other devices.</string>
+    <string name="open">Open</string>
+    <string name="cancel">Cancel</string>
+    <string name="use_this">Use %1$s as your Elakku?</string>
+    <string name="change_address">Change address</string>
+    <string name="problem_empty">Type your Elakku\'s address first.</string>
+    <string name="problem_not_address">This isn\'t a web address. It looks like https://your-elakku.onrender.com</string>
+    <string name="problem_http">Use the address that starts with https://. Addresses that start with http:// work only on your own Wi-Fi, like http://192.168.1.20:8000</string>
+</resources>

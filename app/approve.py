@@ -65,6 +65,8 @@ def start_preview(job_id: int, yours: dict | None = None, notify: bool = False) 
         db = SessionLocal()
         try:
             job = db.get(Job, job_id)
+            if job is None:  # deleted meanwhile (or another database, in the tests)
+                return
             try:
                 result = autoapply.preview(db, job, yours)
             except Exception as e:  # the page didn't open, timed out, or isn't a form

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on the app's icon: "Change address". -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="change_address"
+        android:shortcutLongLabel="@string/change_address"
+        android:shortcutShortLabel="@string/change_address">
+        <intent
+            android:action="app.elakku.android.CHANGE_ADDRESS"
+            android:targetClass="app.elakku.android.SetupActivity"
+            android:targetPackage="app.elakku.android" />
+    </shortcut>
+</shortcuts>

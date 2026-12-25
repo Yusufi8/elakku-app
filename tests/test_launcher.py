@@ -61,6 +61,7 @@ def _fake_world(monkeypatch, tmp_path, *, up=True, busy=(), elakku_at=()):
     monkeypatch.setattr(start.subprocess, "Popen", popen)
     monkeypatch.setattr("webbrowser.open", lambda url: seen["browser"].append(url) or True)
     monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setenv("ELAKKU_APP_WINDOW", "0")  # the plain browser here; the app window has its own tests
     return seen
 
 
@@ -230,3 +231,33 @@ def test_the_install_guide_covers_the_warnings_and_stopping():
     text = (INSTALL / "README.md").read_text().lower()
     for words in ("releases", "open anyway", "more info", "run anyway", "how to stop", "how to update", "unblock"):
         assert words in text, words
+
+
+def test_elakku_opens_in_its_own_window_when_chrome_or_edge_is_there():
+    """Like an app: no tabs, no address bar (--app). Edge comes with every Windows."""
+    win = {"PROGRAMFILES(X86)": "C:\\Program Files (x86)", "LOCALAPPDATA": "C:\\Users\\asha\\AppData\\Local"}
+    edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    assert start.app_browser(env=win, exists=lambda f: f == edge, system="windows") == edge
+    assert start.app_browser(env={**win, "ELAKKU_APP_WINDOW": "0"}, exists=lambda f: True, system="windows") == ""
+    chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    assert start.app_browser(env={}, exists=lambda f: f == chrome, system="mac") == chrome
+    assert start.app_browser(env={}, exists=lambda f: True, system="linux",
+                             which=lambda n: "/usr/bin/chromium" if n == "chromium" else None) == "/usr/bin/chromium"
+    assert start.app_browser(env={}, exists=lambda f: True, which=lambda n: None, system="linux") == ""  # the usual browser
+
+
+def test_the_app_window_is_started_and_the_usual_browser_is_the_fallback(monkeypatch):
+    started, opened = [], []
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("ELAKKU_LAUNCHER_CHECK", raising=False)
+    monkeypatch.delenv("ELAKKU_NO_BROWSER", raising=False)
+    monkeypatch.setattr("webbrowser.open", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(start, "app_browser", lambda: "/usr/bin/chromium")
+    monkeypatch.setattr(start.subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+    assert start.open_browser("http://127.0.0.1:8000")
+    assert started == [["/usr/bin/chromium", "--app=http://127.0.0.1:8000"]] and opened == []
+
+    def broken(cmd, **kw):
+        raise OSError("gone")
+    monkeypatch.setattr(start.subprocess, "Popen", broken)
+    assert start.open_browser("http://127.0.0.1:8000") and opened == ["http://127.0.0.1:8000"]

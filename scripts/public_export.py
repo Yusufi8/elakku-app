@@ -30,7 +30,7 @@ SECRETS = [r"\bgsk_[A-Za-z0-9]{20,}", r"\bhf_[A-Za-z0-9]{20,}", r"\bsk-or-[A-Za-
            r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bLenovo\b",
            r"(?<![\w-])elakku\.onrender\.com"]  # the owner's own server (examples say your-elakku.onrender.com)
 # Addresses that are public by definition (the public repository itself), removed from a line before it's checked.
-ALLOWED = re.compile(r"\bYusufi8/elakku-app\b")
+ALLOWED = re.compile(r"\bYusufi8/elakku-app\b|\byusufi8\.github\.io/elakku-app\b", re.I)  # the repository and its website
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".pdf", ".zip"}
 NAME, EMAIL = "Elakku", "elakku@users.noreply.github.com"  # a neutral author for the public commit
 

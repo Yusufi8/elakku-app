@@ -1,0 +1,39 @@
+name: Website
+# The public project's website (site/), on GitHub Pages: https://yusufi8.github.io/elakku-app/
+# Runs on the public repository only; the private one has no Pages site.
+on:
+  push:
+    branches: ["main"]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every link to a release file names one the releases have
+        run: |
+          set -euo pipefail
+          grep -o 'releases/latest/download/[A-Za-z0-9._-]*' site/index.html | sort -u | while read -r link; do
+            case "$link" in */Elakku-Android.apk) ;; *) echo "Unknown download: $link"; exit 1 ;; esac
+          done
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5

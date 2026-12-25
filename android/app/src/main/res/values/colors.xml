@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From Elakku's web app (app/static/manifest.webmanifest and style.css), for the bars around the site. -->
+    <color name="pwa_theme">#2F5BD3</color>
+    <color name="pwa_background">#F5F6F8</color>
+    <color name="pwa_background_dark">#12151B</color>
+    <color name="pwa_line">#E3E6EC</color>
+    <color name="pwa_line_dark">#2B313C</color>
+    <color name="icon_background">#2F5BD3</color>
+
+    <!-- The address screen, light (values-night has the dark ones). -->
+    <color name="bg">#F5F6F8</color>
+    <color name="text">#1B2130</color>
+    <color name="muted">#5F6878</color>
+    <color name="accent">#2F5BD3</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="bad">#B42318</color>
+</resources>

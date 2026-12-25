@@ -7,6 +7,12 @@ for each job from your own facts, and tracks every application from "Discovered"
 
 Nothing is sent or submitted until you approve it, from a phone or a laptop: Telegram buttons or the web page.
 
+Website: **https://yusufi8.github.io/elakku-app/** · Downloads: [Releases](https://github.com/Yusufi8/elakku-app/releases/latest)
+(the zip for Windows, macOS and Linux, and the Android app)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Yusufi8/elakku-app)
+(your own online copy on Render's free plan: [the guide](deploy/render/README.md) shows the free storage it needs)
+
 ## Run your own copy, free
 
 | You want | Use | Guide |
@@ -16,7 +22,8 @@ Nothing is sent or submitted until you approve it, from a phone or a laptop: Tel
 | Your bot awake around the clock, free | A tiny relay in your own free Cloudflare account (no card), set up from Connections → Always on | [relay/README.md](relay/README.md) |
 | Discord instead of (or as well as) Telegram | A Discord bot's token in Connections → Discord | Connections page |
 | It on your own computer only | Python 3.10+, `./setup.sh`, then `./run.sh` | [INSTALL.md](INSTALL.md) |
-| It on your phone too, laptop off | Render's free server, data locked in a private Hugging Face dataset | [deploy/render/README.md](deploy/render/README.md) |
+| It on your phone too, laptop off | Render's free server (the **Deploy to Render** button above), data locked in a private Hugging Face dataset | [deploy/render/README.md](deploy/render/README.md) |
+| An app on your Android phone | `Elakku-Android.apk` from [Releases](https://github.com/Yusufi8/elakku-app/releases/latest/download/Elakku-Android.apk): open it, type your Elakku's address (or tap "Open in the app" on Elakku's phone page). iPhone: Safari → Share → Add to Home Screen | [android/README.md](android/README.md) |
 | Telegram buttons | A bot from @BotFather, its token pasted in Connections → Telegram | below, [Telegram](#browser-extension-referrals-calendar-and-telegram) |
 | The online copy when its server is down | GitHub's daily run searches for you; `python start.py` opens it on any computer (Windows, macOS, Linux, VS Code) at http://127.0.0.1:8090; `python start.py reset-password` sets a new password | [INSTALL.md](INSTALL.md#quick-start-on-any-computer-windows-macos-ubuntu-wsl-vs-code) |
 | Company forms filled for you | The laptop as the online copy's helper: Connections → Online → Connect, one tap | [INSTALL.md](INSTALL.md#using-it-from-your-phone-or-another-laptop) |

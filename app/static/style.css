@@ -19,6 +19,7 @@
           --bad: #ff7b72; --bad-soft: #3d1d1b; --chip: #262c37; --shadow: none; color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* hidden wins over .actions, .btn and the like (display: flex) */
 html, body { margin: 0; }
 body { font: var(--t-md)/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-feature-settings: "cv11", "ss01";
        -webkit-font-smoothing: antialiased; background: var(--bg); color: var(--text); }
@@ -825,6 +826,7 @@ main:focus { outline: none; }
 .copy-line code { padding: 6px 8px; background: var(--chip); border-radius: 6px; word-break: break-all; }
 .qr { display: block; width: fit-content; background: #fff; padding: 6px; border-radius: 8px; margin: 6px 0; }
 .qr svg { display: block; }
+@media (max-width: 600px) { .apk-qr { display: none; } }  /* on the phone itself, the link is enough */
 .qr-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .wizard-nav { justify-content: space-between; align-items: center; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -152,3 +152,13 @@ document.querySelectorAll("label:not([for])").forEach((label) => {
   if (!box.id) box.id = `f-${++labelN}`;
   label.htmlFor = box.id;
 });
+
+// The Android app (android/): "Open in the app" hands this page's own address to it (elakku://open?url=…; the app
+// asks before using it). Shown on Android phones only; [data-origin] shows the address to type.
+document.querySelectorAll("[data-origin]").forEach((el) => { el.textContent = location.origin; });
+if (/Android/i.test(navigator.userAgent)) {
+  document.querySelectorAll("[data-app-open]").forEach((el) => {
+    if (el.tagName === "A") el.href = `elakku://open?url=${encodeURIComponent(location.origin)}`;
+    el.hidden = false;
+  });
+}

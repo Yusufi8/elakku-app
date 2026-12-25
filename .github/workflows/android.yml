@@ -1,0 +1,220 @@
+name: Android app
+# Elakku's Android app (android/): a Trusted Web Activity that opens your own Elakku. Built and tested only here, so
+# nobody needs Android tools on their computer.
+#   build          the release APK, signed (see "Sign" below), as the artifact elakku-apk (Elakku.apk)
+#   emulator-test  installs it on an Android emulator next to a fresh Elakku on the same machine, and passes only when
+#                  Elakku's log shows the app's visits (android/ci/emulator-test.sh)
+# Release (release.yml) reuses this workflow and attaches the APK to the release as Elakku-Android.apk.
+on:
+  push:
+    branches: ["**"]  # any branch, not tags: a release tag runs this through release.yml
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The release tag (v1.2.3): the APK's version is taken from it"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      ANDROID_KEYSTORE_B64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+concurrency:  # a newer push replaces a run still going on the same branch; a release is never cancelled
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version }}  # a release's own tag (empty: what started this run)
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"  # no wrapper jar in the repository; android/README.md says how to build locally
+          cache-provider: basic  # the open-source cache (the default one is a commercial library)
+
+      - name: Version
+        env:
+          TAG: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ] && [ "$GITHUB_REF_TYPE" = tag ]; then TAG="$GITHUB_REF_NAME"; fi
+          name="${TAG#v}"
+          if [[ "$name" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+          else
+            name="0.0.0-dev.$GITHUB_RUN_NUMBER"
+            code=1
+          fi
+          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "Version $name (code $code)"
+
+      - name: Build the APK (and test the address checks)
+        working-directory: android
+        run: gradle -PelakkuVersionName="$VERSION_NAME" -PelakkuVersionCode="$VERSION_CODE" :app:testDebugUnitTest :app:assembleRelease
+
+      # With the four ANDROID_* secrets (a stable key, android/README.md), every APK has the same signature: a new
+      # version installs over the old one, and an Elakku that lists the key's fingerprint opens full screen.
+      # Without them, a throwaway key made here: the APK installs and works, with a thin address bar on top.
+      - name: Sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          ks="$RUNNER_TEMP/elakku-signing.keystore"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+            which="stable"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+            echo "::add-mask::$KEYSTORE_PASSWORD"
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            KEY_ALIAS=elakku
+            keytool -genkeypair -noprompt -keystore "$ks" -storetype PKCS12 -alias "$KEY_ALIAS" -keyalg RSA \
+              -keysize 3072 -validity 10000 -dname "CN=Elakku throwaway key" \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD"
+            which="throwaway"
+          fi
+          export KEYSTORE_PASSWORD KEY_PASSWORD
+          if ! "$tools/zipalign" -c -p 4 "$unsigned" >/dev/null; then
+            "$tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+            unsigned="$RUNNER_TEMP/aligned.apk"
+          fi
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD --out Elakku.apk "$unsigned"
+          rm -f "$ks"
+          "$tools/apksigner" verify --print-certs Elakku.apk | tee "$RUNNER_TEMP/certs.txt"
+          hex=$(grep -m1 "SHA-256 digest" "$RUNNER_TEMP/certs.txt" | awk '{print $NF}')
+          [ -n "$hex" ] || { echo "No SHA-256 fingerprint in apksigner's output"; exit 1; }
+          fingerprint=$(echo "$hex" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          {
+            echo "### Elakku.apk $VERSION_NAME"
+            echo
+            if [ "$which" = stable ]; then
+              echo "Signed with the stable key from this repository's secrets (ANDROID_KEYSTORE_B64 and the others)."
+            else
+              echo "**Signed with a throwaway key made in this run** (the repository has no ANDROID_KEYSTORE_B64,"
+              echo "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets). The APK installs"
+              echo "and works, with a thin address bar on top. A later APK can't be installed over it: uninstall first."
+            fi
+            echo
+            echo "Signing certificate SHA-256 fingerprint:"
+            echo
+            echo '```'
+            echo "$fingerprint"
+            echo '```'
+            echo
+            echo "For full screen, set this on your Elakku server (Render: Environment), then open the app again:"
+            echo
+            echo '```'
+            echo "ELAKKU_ANDROID_FINGERPRINTS=$fingerprint"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -la Elakku.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: elakku-apk
+          path: Elakku.apk
+          if-no-files-found: error
+
+  emulator-test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: elakku-apk
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # As anywhere.yml's smoke job does: `python start.py fresh` in an empty folder (its own .venv, no one's data),
+      # here on port 8000, the port the app opens through `adb reverse`.
+      - name: Start a fresh Elakku on port 8000
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/elakku.log"
+          echo "ELAKKU_LOG=$log" >> "$GITHUB_ENV"
+          ELAKKU_FRESH_DIR="$RUNNER_TEMP/elakku-fresh" ELAKKU_FRESH_PORT=8000 PYTHONUNBUFFERED=1 \
+            nohup python start.py fresh > "$log" 2>&1 &
+          for _ in $(seq 1 600); do
+            if curl -sf http://127.0.0.1:8000/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8000/healthz || { tail -100 "$log"; echo "Elakku didn't start"; exit 1; }
+          echo "Elakku answers on port 8000"
+
+      - name: Room for the emulator's disk
+        run: |  # GitHub's machine has too little free space for an emulator after Elakku's packages; none of these is used here
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$ANDROID_HOME/ndk"
+          df -h / | tail -1
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and open the app on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: Elakku.apk
+          SHOTS: screenshots
+        with:
+          api-level: 34
+          target: google_apis  # has Chrome, so the app opens Elakku as a Trusted Web Activity
+          arch: x86_64
+          profile: pixel_6  # a phone-sized screen, for screenshots like a real phone's
+          cores: 4
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          disable-animations: true
+          script: bash android/ci/emulator-test.sh
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
+
+      - name: Elakku's log
+        if: always()
+        run: tail -60 "$ELAKKU_LOG" || true

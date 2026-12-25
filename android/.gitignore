@@ -1,0 +1,11 @@
+# Gradle and Android Studio
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# Signing keys never go in the repository (they are GitHub secrets: README.md)
+*.keystore
+*.jks
+*.b64

@@ -2,6 +2,8 @@ name: Release
 # The download for strangers: Elakku-<version>.zip with the double-click launchers (install/) at the top of its folder,
 # attached to a GitHub Release. Made from the tag's own files (git archive), without the tests, the audit notes and
 # the workflows. Before publishing, the zip is unzipped and its Linux launcher run once (install, start, answer, stop).
+# The Android app is built and tested on an emulator by android.yml, then attached to the same release as
+# Elakku-Android.apk: one name for every version, so .../releases/latest/download/Elakku-Android.apk is the newest.
 #
 #   git tag v1.0.0 && git push origin v1.0.0       or: Actions → Release → Run workflow, with an existing tag
 on:
@@ -14,7 +16,7 @@ on:
         required: true
 
 permissions:
-  contents: write  # to create the Release and attach the zip
+  contents: write  # to create the Release and attach the zip and the APK
 
 jobs:
   zip:
@@ -36,7 +38,7 @@ jobs:
           mkdir -p dist
           git archive --format=tar --prefix="$name/" "refs/tags/$TAG" | tar -x -C dist
           cd "dist/$name"
-          rm -rf tests docs/audit .github
+          rm -rf tests docs/audit .github android site   # the Android app and the website come separately
           [ -d install ] || { echo "This tag has no install/ folder (launchers came later)"; exit 1; }
           # The launchers and their guide go to the top of the folder, where people look first.
           mv install/Elakku-Windows.cmd install/Elakku-macOS.command install/Elakku-Linux.sh .
@@ -71,3 +73,29 @@ jobs:
           else
             gh release create "$TAG" "dist/$NAME.zip" --verify-tag --title "Elakku $VERSION" --generate-notes
           fi
+
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit  # the stable signing key, when the repository has one (android/README.md)
+    with:
+      version: ${{ inputs.tag || github.ref_name }}
+
+  apk:
+    needs: [zip, android]  # the zip job made the release; android.yml built the APK and tested it on an emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: elakku-apk
+
+      - name: Attach the APK to the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mv Elakku.apk Elakku-Android.apk
+          gh release upload "$TAG" Elakku-Android.apk --clobber

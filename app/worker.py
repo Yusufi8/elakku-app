@@ -110,6 +110,27 @@ def _end_pair() -> None:
     SETTINGS.write_text(json.dumps(data))
 
 
+
+def plain_error(e: Exception) -> str:
+    """What went wrong talking to the online Elakku, in plain words (not httpx's text with a link to Mozilla's docs)."""
+    if isinstance(e, httpx.HTTPStatusError):
+        code = e.response.status_code
+        if code == 503:
+            return ("the online Elakku isn't answering now (503: asleep, paused for a moment, or suspended: a free "
+                    "Render server is suspended when its monthly allowance runs out, until the 1st)")
+        if code in (502, 504):
+            return f"the online Elakku is starting or busy ({code}): try again in a minute"
+        if code in (401, 403):
+            return f"the online Elakku refused this laptop's key ({code}): connect again under Connections → Online"
+        if code == 404:
+            return "that address doesn't answer like an Elakku (404): check the address under Connections → Online"
+        return f"the online Elakku answered {code}"
+    if isinstance(e, httpx.TimeoutException):
+        return "the online Elakku took too long to answer: try again in a minute"
+    if isinstance(e, httpx.ConnectError):
+        return "couldn't reach the online Elakku (no internet here, or the address is wrong)"
+    return str(e).split("\nFor more information")[0]
+
 _watching = False
 
 
@@ -129,7 +150,7 @@ def watch() -> None:
                 try:
                     done = pair_claim()
                 except (httpx.HTTPError, ValueError, KeyError) as e:
-                    log.warning("Online Elakku: %s", e)
+                    log.warning("Online Elakku: %s", plain_error(e))
                     continue
                 if done and done != "waiting":
                     log.info("Online Elakku: %s", done)
@@ -250,7 +271,7 @@ def start() -> None:
                     while work_once(here or s["url"], key):
                         pass  # several waiting: one after another
                 except (httpx.HTTPError, ValueError, KeyError) as e:
-                    log.warning("Online Elakku: %s", e)
+                    log.warning("Online Elakku: %s", plain_error(e))
                     _wait[0] = _after_error(_wait[0])
             waited = 0
             while waited < _wait[0]:  # a minute at a time, so a copy opened on this laptop meanwhile is served soon

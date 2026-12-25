@@ -1,0 +1,37 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace = "app.elakku.android"
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = "app.elakku.android"
+        minSdk = 24  // androidbrowserhelper needs Android 7.0 or newer
+        targetSdk = 37
+        // The release workflow passes the tag's version (v1.2.3 becomes 1.2.3 and 10203).
+        versionCode = Integer.parseInt((findProperty("elakkuVersionCode") ?: "1").toString())
+        versionName = (findProperty("elakkuVersionName") ?: "0.0.0-dev").toString()
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            // Signed after the build, in .github/workflows/android.yml (or by Android Studio).
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+    implementation "androidx.appcompat:appcompat:1.8.0"
+    testImplementation "junit:junit:4.13.2"
+}

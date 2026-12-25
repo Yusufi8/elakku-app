@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elakku for Android: asks once for the address of your own Elakku, then opens it in Chrome as a Trusted Web
+     Activity (or in a WebView on phones without a browser that can). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- For the WebView fallback; in Chrome the site is loaded by Chrome itself. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <queries>
+        <!-- Browsers that can show the site in a Custom Tab, and http:// addresses on your own Wi-Fi. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Elakku">
+
+        <!-- The first screen: the address, once. With an address saved it goes straight on to the site. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- elakku://open?url=<address>: Elakku's "Open in the app" button. The address is only filled in;
+                 the app asks before it uses it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="elakku" android:host="open" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Opens the saved address in the browser (androidbrowserhelper's LauncherActivity). -->
+        <activity
+            android:name=".TwaLauncherActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Elakku.Launcher">
+            <meta-data
+                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
+                android:resource="@color/pwa_theme" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR_DARK"
+                android:resource="@color/pwa_theme" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
+                android:resource="@color/pwa_background" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK"
+                android:resource="@color/pwa_background_dark" />
+            <!-- "androix" is how the library spells these two names. -->
+            <meta-data
+                android:name="androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR"
+                android:resource="@color/pwa_line" />
+            <meta-data
+                android:name="androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR_DARK"
+                android:resource="@color/pwa_line_dark" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY"
+                android:value="webview" />
+        </activity>
+
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="false" />
+
+        <!-- androidbrowserhelper 2.8.0 switches this on or off at every launch (on when Chrome can show the site's
+             settings, with a "Site settings" shortcut), and the app closes at once when it isn't declared. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false" />
+    </application>
+</manifest>

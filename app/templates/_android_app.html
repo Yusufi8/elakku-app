@@ -1,0 +1,6 @@
+{# The Android app's download and setup (android/README.md); used by the welcome guide and Connections. #}
+<a href="{{ apk_url }}">Download Elakku for Android</a>, open the file, and allow your browser to install apps when it
+asks. Then give the app your {{ app_name }}'s address: {% if hosted %}<code data-origin>this site's address</code>{% else %}the Wi-Fi link or the private link{% endif %}.
+<span class="apk-qr"><br>On this computer? Scan this with the phone's camera to download it:<span class="qr">{{ apk_qr|safe }}</span></span>
+<span class="actions" data-app-open hidden><a class="btn secondary" data-app-open hidden href="#">Open in the app</a>
+  <span class="muted">(on this phone, once the app is installed: it fills the address in)</span></span>

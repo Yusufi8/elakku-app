@@ -5,6 +5,7 @@ passes every other request to the signed-in person's own workspace. The workspac
 person's requests, and anything claiming to come from the gateway is stripped from incoming requests.
 """
 import hashlib
+import logging
 import hmac
 import html
 import json
@@ -43,7 +44,7 @@ EXTENSION_HEADERS = ("x-elakku-extension", "x-jobpilot-extension")  # the second
 SESSION_DAYS = 30
 MIN_PASSWORD = 10
 PUBLIC_PATHS = {"/login", "/signup", "/forgot", "/reset", "/privacy", "/terms", "/pricing", "/refunds", "/contact", "/healthz", "/sw.js",
-                "/favicon.ico"}  # plus /cal/<secret>.ics, /inbound/<code> and /billing/webhook
+                "/favicon.ico", "/.well-known/assetlinks.json"}  # plus /cal/<secret>.ics, /inbound/<code> and /billing/webhook
 # The privacy notice's version. Change it (and CONSENT_CHANGES) whenever the notice changes in a way that matters:
 # everyone who agreed to an older version is asked again before they continue.
 PRIVACY_VERSION = "2026-12-08"  # Gmail can be connected online (read-only, app password)
@@ -286,7 +287,11 @@ def follow_newer() -> bool:
     if os.environ.get("ELAKKU_SYNC_HOLDER") != "laptop" or os.name == "nt":
         return False  # Windows has no exec: the page asks for a restart instead
     import sys
-    log.warning("%s saved newer data and nothing here was unsaved: starting again with it", sync.blocked())
+    if sync.took_back():
+        log.warning("%s's search saved nothing within %d minutes: this copy takes the data back and starts again",
+                    sync.blocked(), sync.FOLLOW_AFTER_HANDOVER)
+    else:
+        log.warning("%s saved newer data and nothing here was unsaved: starting again with it", sync.blocked())
     workspaces.stop_all()
     os.execv(sys.executable, [sys.executable, "-m", "app.online_here"])
     return True
@@ -314,6 +319,19 @@ SMALL_BODIES = ("/whatsapp/hook", "/telegram/hook", "/billing/webhook", "/pair/s
 # while someone is around, otherwise every half hour (app/worker.py reads x-elakku-next).
 _last_seen = [time.time()]
 QUIET = ("/api/worker/", "/healthz", "/static/", "/cron/", "/favicon")
+
+
+class QuietChecks(logging.Filter):
+    """The laptop asks every minute (/healthz, /api/worker/next): two log lines a minute buried everything else. Their
+    answers are logged only when something went wrong (uvicorn's access record: client, method, path, version, status)."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        a = record.args
+        if isinstance(a, tuple) and len(a) == 5 and isinstance(a[4], int) and a[4] < 400:
+            return not str(a[2]).startswith(("/healthz", "/api/worker/next"))
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(QuietChecks())
 BUSY_WAIT, QUIET_WAIT, BUSY_FOR = 60, 1800, 20 * 60
 
 
@@ -460,6 +478,13 @@ def healthz():
 @app.get("/sw.js")
 def service_worker():
     return FileResponse(ROOT / "app" / "static" / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/.well-known/assetlinks.json")
+def assetlinks():
+    """Lets the Android app open this server full screen (app/android.py)."""
+    from .. import android
+    return android.asset_links()
 
 
 @app.get("/privacy", response_class=HTMLResponse)

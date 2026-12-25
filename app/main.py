@@ -28,7 +28,7 @@ from .sources import ats
 from .discovery import import_alert, is_running, load_config, save_config, start_background
 from .exports import to_csv, to_xlsx
 from .letters import application_email, follow_up_email, portal_kit, quick_copy, thank_you_email
-from . import auth, cvcheck, cvdoc, cvimport, display, extension_api, fields, interview, network, notify, offers, referrals, settings, signals
+from . import android, auth, cvcheck, cvdoc, cvimport, display, extension_api, fields, interview, network, notify, offers, referrals, settings, signals
 from .ai import ai_status
 from .connectors import gmail
 from .packages import OUTPUT, generate_base_cvs, generate_package, latest_version, output_path, review, save_edits
@@ -42,7 +42,16 @@ from .translate import NAMES as LANG_NAMES
 from .tracking import (apply_list, close_no_reply, follow_up_done, insights, mark_applied, no_reply_days, today_queue,
                        week_progress)
 
-app = FastAPI(title="Elakku")
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    startup()  # defined below; FastAPI's on_event style is deprecated (a warning in every start's log)
+    yield
+
+
+app = FastAPI(title="Elakku", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)  # a jobs page is 269 KB as HTML, about 20 KB compressed
 app.mount("/static", CachedStatic(directory=ROOT / "app" / "static"), name="static")
 app.include_router(extension_api.router)
@@ -108,7 +117,7 @@ async def require_sign_in(request: Request, call_next):
         log.warning("Refused a %s to %s sent by another website (%s)", request.method, path,
                     request.headers.get("origin") or request.headers.get("referer") or "unknown")
         return Response("Elakku refused this change because another website sent it.", status_code=403)
-    if auth.is_local(request) or path.startswith("/static/") or path in ("/login", "/sw.js"):
+    if auth.is_local(request) or path.startswith("/static/") or path in ("/login", "/sw.js", "/.well-known/assetlinks.json"):
         return await call_next(request)
     if auth.valid_session(request.cookies.get(auth.COOKIE) or request.cookies.get(auth.OLD_COOKIE)):
         return await call_next(request)
@@ -118,7 +127,6 @@ async def require_sign_in(request: Request, call_next):
     return Response("Sign in first.", status_code=401)
 
 
-@app.on_event("startup")
 def startup() -> None:
     init_db()
     load_profile()
@@ -165,6 +173,11 @@ def waiting_count() -> int:
         db.close()
 
 
+def _plain(text: str) -> str:
+    """A sentence from a lower-case error phrase (worker.plain_error), for the page's message box."""
+    return text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
 def _online_url() -> str:
     """Your online Elakku's address: the one this laptop connected to, else ELAKKU_ONLINE_URL (none by default)."""
     from . import worker
@@ -175,7 +188,8 @@ def page(request: Request, name: str, **ctx):
     from . import worker
     return templates.TemplateResponse(request, name, {"statuses": STATUSES, "now_hour": datetime.now().hour, "waiting_n": waiting_count(),
                                                       "helper": worker.helper_only() and {**worker.load(), "online": _online_url()},
-                                                      "asset_v": asset_version(), "project_url": PROJECT_URL, "remote": HOSTED or not auth.is_local(request),
+                                                      "asset_v": asset_version(), "project_url": PROJECT_URL,
+                                                      "apk_url": android.download_url(), "render_url": android.render_deploy_url(), "remote": HOSTED or not auth.is_local(request),
                                                       "reasons": reasons_for(load_profile()), "hosted": HOSTED, "app_name": APP_NAME,
                                                       "inbox": request.headers.get("x-elakku-inbox", "") if HOSTED else "",
                                                       "account": request.headers.get("x-elakku-user", "") if HOSTED else "",
@@ -753,7 +767,7 @@ def connections_page(request: Request, msg: str = "", error: str = "", db: Sessi
                         "auto": settings.load()["auto_email"]}
     return page(request, "connections.html", **ai_extra, claude_config=claude_config, root=str(ROOT), phone=notify.load_phone(),
                 tg=telegram.load(), tg_on=bool(telegram.token()) and not HOSTED,
-                has_password=auth.has_password(), listen_host=HOST, links=auth.addresses(PORT),
+                has_password=auth.has_password(), listen_host=HOST, links=auth.addresses(PORT), apk_qr=qr_svg(android.download_url()),
                 saved_host=os.environ.get("ELAKKU_HOST_SAVED", ""),
                 g=gmail.load_settings(), connected=gmail.is_connected(),
                 platforms=list(PLATFORMS), storage=secrets.backend_name(), events=gmail.recent(db),
@@ -794,7 +808,7 @@ def connections_online(action: str = Form("connect"), url: str = Form(""), key: 
     try:
         worker.connect(url, key)
     except (ValueError, httpx.HTTPError) as e:
-        return RedirectResponse("/connections?error=" + quote(str(e)) + "#online", status_code=303)
+        return RedirectResponse("/connections?error=" + quote(_plain(worker.plain_error(e))) + "#online", status_code=303)
     worker.start()
     return RedirectResponse("/connections?msg=" + quote("Connected. Now press Copy my jobs online, once.") + "#online",
                             status_code=303)
@@ -808,7 +822,7 @@ def connections_online_pair(request: Request, url: str = Form("")):
     try:
         page_url = worker.pair_start(url or _online_url())
     except (ValueError, httpx.HTTPError) as e:
-        return RedirectResponse("/connections?error=" + quote(str(e)) + "#online", status_code=303)
+        return RedirectResponse("/connections?error=" + quote(_plain(worker.plain_error(e))) + "#online", status_code=303)
     back = str(request.base_url).rstrip("/") + "/connections/online/claim"
     return RedirectResponse(page_url + "&back=" + quote(back, safe=""), status_code=303)
 
@@ -820,7 +834,7 @@ def connections_online_claim():
     try:
         done = worker.pair_claim()
     except (ValueError, httpx.HTTPError) as e:
-        return RedirectResponse("/connections?error=" + quote(f"Couldn't reach the online Elakku ({e}). This laptop tries again "
+        return RedirectResponse("/connections?error=" + quote(f"Not connected yet: {worker.plain_error(e)}. This laptop tries again "
                                                               "every minute.") + "#online", status_code=303)
     if done == "waiting":
         return RedirectResponse("/connections?error=" + quote("Press Connect on the online Elakku's page first. This laptop "
@@ -843,8 +857,8 @@ def connections_online_copy(profile: str = Form(""), db: Session = Depends(get_d
     try:
         n = transfer.push(db, s["url"], key, profile=profile == "on")
     except httpx.HTTPError as e:
-        return RedirectResponse("/connections?error=" + quote(f"Copying stopped ({e}). Press it again: it carries on "
-                                                              "where it stopped, without doubles.") + "#online", status_code=303)
+        return RedirectResponse("/connections?error=" + quote(f"Copying stopped: {worker.plain_error(e)}. Press it again "
+                                                              "later: it carries on where it stopped, without doubles.") + "#online", status_code=303)
     msg = (f"Copied to the online Elakku: {n['added']} job(s) with {n['cvs']} CV(s), {n['answers']} saved answer(s)"
            + (", and your profile" if n["profile"] else "") + f". {n['already']} were already there"
            + (f"; {n['filled']} CV(s) added to those that had none" if n["filled"] else "") + ".")
@@ -1367,6 +1381,12 @@ def more(request: Request):
     return page(request, "more.html")
 
 
+@app.get("/.well-known/assetlinks.json")
+def assetlinks():
+    """Lets the Android app (app/android.py) open this Elakku full screen; public, like the site's icon."""
+    return android.asset_links()
+
+
 @app.get("/sw.js")
 def service_worker():
     """Served from the root so it can cover the whole app (needed to install Elakku on a phone's home screen)."""
@@ -1623,7 +1643,7 @@ def welcome(request: Request, step: int = 0, msg: str = "", error: str = "", db:
         sh = share.status()
         ctx.update(lan=here, lan_qr=qr_svg(here[0]) if here else "", has_password=auth.has_password(),
                    share=sh, share_qr=qr_svg(sh["url"]) if sh.get("url") else "", tg_linked=telegram_linked(),
-                   jobs=db.query(Job).count())
+                   jobs=db.query(Job).count(), apk_qr=qr_svg(android.download_url()))
     return page(request, "welcome.html", **ctx)
 
 

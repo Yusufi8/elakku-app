@@ -35,9 +35,15 @@ You need about 45 minutes, mostly waiting for the first build.
 
 ## 2. Elakku on Render (5 minutes, then about 15 minutes of building)
 
+**Quickest:** the **Deploy to Render** button
+([this link](https://render.com/deploy?repo=https://github.com/Yusufi8/elakku-app), also in the README, on the
+website and on Elakku's own Connections page) opens Render with Elakku's settings already filled in. Sign in, then
+go on at step 3. It uses the public Elakku, so new versions come when you press **Manual Deploy → Deploy latest
+commit**. With your own fork (steps 1–2 below) they come by themselves.
+
 1. Open <https://dashboard.render.com> and sign in **with GitHub**.
 2. **New → Blueprint**. Connect your GitHub account if asked, and let Render see your fork of Elakku.
-3. Pick your fork. Render reads `render.yaml` and asks for these values:
+3. Pick your fork (or, with the button, check the name). Render reads `render.yaml` and asks for these values:
 
    | Setting | What to put |
    |---|---|
@@ -102,7 +108,12 @@ address. A server not on Render also needs `ELAKKU_CRON_REPO` (e.g. `you/Elakku`
 
 ## 7. Open it on your phone
 
-Open your Render address (e.g. <https://your-elakku.onrender.com>) in Chrome and choose **⋮ → Add to Home screen**.
+- **Android app:** download `Elakku-Android.apk` from the newest release
+  (<https://github.com/Yusufi8/elakku-app/releases/latest/download/Elakku-Android.apk>), open it, and type your
+  Render address. Or open your Render address in Chrome on the phone, go to Connections → On your phone and tap
+  **Open in the app**.
+- **Without the app:** open your Render address (e.g. <https://your-elakku.onrender.com>) in Chrome and choose
+  **⋮ → Add to Home screen** (iPhone: Safari → Share → Add to Home Screen).
 
 **A Netlify address (optional, not needed):** a site on Netlify can give a second address with a "Starting
 Elakku…" page while Render wakes up. It adds nothing else. To drop it again: delete the site on app.netlify.com,

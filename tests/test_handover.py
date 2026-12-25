@@ -14,6 +14,7 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(sync, "remote", lambda: r)
     monkeypatch.setattr(sync, "enabled", lambda: True)
     monkeypatch.setattr(sync, "RESTORED", tmp_path / "restored.txt")
+    monkeypatch.setattr(sync, "STARTED", tmp_path / "started.txt")
     monkeypatch.setattr(sync, "_state", {"signature": ("same",), "squashed": "", "saved": ""})
     monkeypatch.setattr(sync, "signature", lambda: ("same",))
     monkeypatch.setattr(sync, "save", lambda force=False: None)
@@ -97,3 +98,36 @@ def test_while_stepped_aside_the_laptop_copy_is_paused(store, monkeypatch, tmp_p
     r = client.get("/login")
     assert r.status_code == 503 and "Back in a few minutes" in r.text and r.headers["retry-after"] == "60"
     assert client.get("/healthz").status_code != 503  # the health check still answers
+
+
+def test_a_copy_started_from_the_searchs_result_doesnt_answer_the_same_request_again(store, monkeypatch, tmp_path):
+    """25 Dec, after the second live test: the restarted laptop copy read GitHub's request again and waited an hour."""
+    as_copy(monkeypatch, "github")
+    sync.ask_handover(store)
+    as_copy(monkeypatch, "laptop")
+    from datetime import datetime, timedelta, timezone
+    later = (datetime.now(timezone.utc) + timedelta(minutes=3)).strftime(sync.STAMP)
+    sync.STARTED.write_text(f"{sync.PREFIX}{later}{sync.SUFFIX}")  # GitHub's result, saved after its request
+    assert sync.handover_asked(store) == ""
+    earlier = (datetime.now(timezone.utc) - timedelta(minutes=3)).strftime(sync.STAMP)
+    sync.STARTED.write_text(f"{sync.PREFIX}{earlier}{sync.SUFFIX}")  # started before the request: still answers it
+    assert sync.handover_asked(store) == "github"
+
+
+def test_github_withdraws_its_request_once_saved_or_given_up(store, monkeypatch):
+    as_copy(monkeypatch, "github")
+    sync.ask_handover(store)
+    assert sync.HANDOVER in store.names()
+    sync.handover_done(store)
+    assert sync.HANDOVER not in store.names()
+    sync.handover_done(store)  # nothing to withdraw: harmless
+    as_copy(monkeypatch, "laptop")
+    assert sync.handover_asked(store) == ""
+
+
+def test_taking_the_data_back_after_an_hour_says_so(store, monkeypatch):
+    as_copy(monkeypatch, "laptop")
+    sync.step_aside("github", store)
+    assert not sync.took_back()
+    sync._state["handed_over"] = time.time() - (sync.FOLLOW_AFTER_HANDOVER * 60 + 1)
+    assert sync.took_back()

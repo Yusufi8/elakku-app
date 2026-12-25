@@ -63,8 +63,10 @@ A window opens with a few lines of text:
   needs, about 200 MB. If your computer doesn't have a suitable Python, Elakku first downloads its own private copy
   (about 60 MB). That copy stays inside the Elakku folder and changes nothing else on your computer. You don't need
   admin rights.
-- Then your web browser opens on Elakku's welcome page. Add your CV, answer a few questions, and the first job
-  search starts.
+- Then Elakku opens on its welcome page. Add your CV, answer a few questions, and the first job search starts.
+  With Chrome, Edge (every Windows has it), Chromium or Brave on the computer, it opens in its own window like an
+  app, with no tabs or address bar. Otherwise it opens in your usual browser. To always use your usual browser, set
+  `ELAKKU_APP_WINDOW=0`.
 - The window then says *"Elakku is running at http://127.0.0.1:8000"* (sometimes 8001 or higher, if another
   program already uses 8000). If the browser didn't open by itself, type that address into it.
 - **Later starts take a few seconds.** Nothing is installed again.
