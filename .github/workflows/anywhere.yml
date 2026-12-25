@@ -27,6 +27,10 @@ jobs:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # On the public repository GitHub often has no macOS machine for us (25 Dec: "not acquired by Runner… capacity
+    # constraints"): there a macOS job that never ran is a warning, not a failure. The private repository, where
+    # macOS machines come, still fails on any macOS problem.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && !github.event.repository.private }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -45,6 +49,10 @@ jobs:
           - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "1"}
           - {os: windows-latest, launcher: Elakku-Windows.cmd, force_uv: "0"}  # whatever Python the machine has
     runs-on: ${{ matrix.os }}
+    # On the public repository GitHub often has no macOS machine for us (25 Dec: "not acquired by Runner… capacity
+    # constraints"): there a macOS job that never ran is a warning, not a failure. The private repository, where
+    # macOS machines come, still fails on any macOS problem.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && !github.event.repository.private }}
     timeout-minutes: 30
     env:
       ELAKKU_LAUNCHER_CHECK: "1"
