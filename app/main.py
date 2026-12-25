@@ -48,6 +48,9 @@ app.mount("/static", CachedStatic(directory=ROOT / "app" / "static"), name="stat
 app.include_router(extension_api.router)
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.filters["fromjson"] = lambda s: json.loads(s) if s else {}
+# A base CV's name from its key, for any version ever made (one whose base isn't among today's bases, after a change of
+# field, crashed the CVs page: found by tests/test_every_page.py on 25 Dec).
+templates.env.filters["base_label"] = lambda key: (BASE_CVS.get(key) or {}).get("label") or (key or "").replace("_", " ").title()
 templates.env.filters["day"] = lambda iso: date.fromisoformat(iso[:10]).strftime("%d %b").lstrip("0")  # "2026-11-28" -> "28 Nov"
 for _name in ("label", "cv_label", "verdict", "tone", "salary", "posted", "place"):
     templates.env.filters[_name] = getattr(display, _name)
@@ -546,7 +549,7 @@ def job_detail(request: Request, job_id: int, duplicate: int = 0, channel: str =
     match = None
     email = None
     if v:
-        meta = pkg["formats"][str(kit["cv"])]["meta"]
+        meta = (((pkg.get("formats") or {}).get(str(kit["cv"])) or {}).get("meta") or {})  # a half-made CV has none
         if meta.get("jd_keywords"):
             match = round(100 * len(meta["keywords_in_cv"]) / len(meta["jd_keywords"]))
     if approved:

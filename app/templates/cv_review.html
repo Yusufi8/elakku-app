@@ -17,7 +17,7 @@
 {% endif %}
 <div class="actions">
   {% if latest and latest.id == v.id %}<span class="chip ok">Latest</span>{% endif %}
-  <span class="chip">{{ bases[v.base_key].label }}</span>
+  <span class="chip">{{ (v.base_key|base_label) }}</span>
   <span class="small muted">{{ pkg.base_reason }}</span>
   <span class="{{ 'ok' if v.status == 'Approved' else ('bad' if v.status in ('Rejected', 'Superseded') else 'warn') }}"><b>{{ v.status|cv_label }}</b></span>
 </div>

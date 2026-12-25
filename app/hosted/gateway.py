@@ -95,8 +95,13 @@ async def lifespan(app):
 
     async def watch():  # a laptop copy or GitHub's run: notice soon when the server (or another copy) takes over
         while True:
-            await asyncio.sleep(300)
+            await asyncio.sleep(120)  # often enough to answer GitHub's search within its wait (12 minutes)
             try:
+                if not sync.blocked():  # GitHub's daily search asking for the data (sync.ask_handover)
+                    asker = await asyncio.to_thread(sync.handover_asked)
+                    if asker:
+                        await asyncio.to_thread(sync.step_aside, asker)
+                        workspaces.stop_all()  # nothing writes while GitHub has the data (sync.paused)
                 await asyncio.to_thread(sync.check_taken_over)
                 if sync.blocked() and await asyncio.to_thread(sync.can_follow) and follow_newer():
                     return
@@ -112,7 +117,7 @@ async def lifespan(app):
     async def hourly():  # employers' replies within the hour while the server is awake (app/hosted/jobs.py)
         await asyncio.sleep(REPLIES_FIRST)
         while True:
-            if not SEARCH["running"]:  # the daily search reads the mail itself
+            if not SEARCH["running"] and not sync.paused():  # the daily search reads the mail itself
                 try:
                     await asyncio.to_thread(jobs.replies_all)
                 except Exception:
@@ -228,6 +233,9 @@ async def relay_loop() -> None:
         except Exception as e:
             log.warning("Relay: couldn't point the bot at it yet (%s)", e)
     while True:
+        if sync.paused():  # GitHub's search has the data: taps wait in the queue until this copy starts again
+            await asyncio.sleep(10)
+            continue
         try:
             updates = await asyncio.to_thread(feed.updates)
             for u in updates:
@@ -256,6 +264,9 @@ async def telegram_loop() -> None:
         try:
             if not BOT["username"]:
                 BOT["username"] = (await tg("getMe"))["username"]
+            if sync.paused():  # GitHub's search has the data: Telegram keeps the messages meanwhile
+                await asyncio.sleep(10)
+                continue
             for u in await tg("getUpdates", wait=65, offset=offset, timeout=50):
                 offset = u["update_id"] + 1
                 try:
@@ -311,6 +322,14 @@ def worker_wait() -> int:
     return wait * 3 if budget.slow() else wait  # near the free plan's limit: the laptop asks less often
 
 
+PAUSED_PAGE = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+               "<meta http-equiv=refresh content=30><title>Elakku: back in a few minutes</title>"
+               "<body style='font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
+               "<h1>Back in a few minutes</h1><p>GitHub's daily job search is using your data right now. This copy "
+               "waits so nothing gets lost, then opens again by itself with the new jobs. This page refreshes on its "
+               "own.</p></body>")
+
+
 class BodyLimit:
     """Refuse a request body over its limit before anything reads it: on a 512 MB server a few huge POSTs to a webhook
     (whose signature is checked only after reading the body) would stop it for everyone."""
@@ -321,6 +340,9 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
+        if sync.paused() and not scope["path"].startswith(("/healthz", "/static/", "/favicon")):
+            return await Response(PAUSED_PAGE, status_code=503, media_type="text/html",
+                                  headers={"Retry-After": "60", "Cache-Control": "no-store"})(scope, receive, send)
         if not scope["path"].startswith(QUIET):
             _last_seen[0] = time.time()
         limit = HOOK_LIMIT if scope["path"] in SMALL_BODIES else BODY_LIMIT

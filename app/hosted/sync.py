@@ -24,6 +24,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -170,6 +171,49 @@ def give_up_lease(r=None) -> None:
         r.put({LEASE: _lease_bytes(0)}, [])
 
 
+# GitHub's daily search asks a laptop copy that holds the data to step aside for it (25 Dec: two of three daily runs
+# found the laptop holding the data and searched nothing, and the laptop never searches by itself).
+HANDOVER = "handover.json"
+HANDOVER_MINUTES = 15  # a request older than this is ignored
+FOLLOW_AFTER_HANDOVER = 60  # minutes: if no newer data came, the laptop copy takes the data back anyway
+
+
+def ask_handover(r=None) -> None:
+    (r or remote()).put({HANDOVER: json.dumps({"by": HOLDER, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}).encode()}, [])
+
+
+def handover_asked(r=None) -> str:
+    """Who asked this copy to step aside in the last few minutes ("" when nobody, or when already answered)."""
+    r = r or remote()
+    if HOLDER == MAIN or HANDOVER not in r.names():
+        return ""
+    try:
+        d = json.loads(r.get(HANDOVER))
+        at = datetime.fromisoformat(d["at"])
+    except (ValueError, KeyError, TypeError, OSError):
+        return ""
+    fresh = datetime.now(timezone.utc) - at < timedelta(minutes=HANDOVER_MINUTES)
+    if not fresh or d.get("by") in ("", HOLDER) or _state.get("answered") == d["at"]:
+        return ""
+    _state["answered"] = d["at"]
+    return d["by"]
+
+
+def paused() -> bool:
+    """While stepped aside for GitHub's search: this copy changes nothing (pages, the bot, background jobs wait), so
+    it can start again with GitHub's result without losing anything."""
+    return bool(_state.get("handed_over"))
+
+
+def step_aside(asker: str, r=None) -> None:
+    """Save what's here, free the data for `asker`, and wait (no saving) until its newer data comes back."""
+    r = r or remote()
+    save()
+    give_up_lease(r)
+    _state.update(blocked=asker, handed_over=time.time())
+    log.warning("Handed the data to %s for its search; this copy starts again with the result when it's saved.", asker)
+
+
 def remote():
     kind, where = where_to(SYNC_REMOTE)
     if kind == "hf":
@@ -302,7 +346,12 @@ def can_follow() -> bool:
     if signature() != _state.get("signature"):
         return False  # changes made here would be lost: the pages say so, and the owner decides
     try:
-        return not held_by_other(remote())
+        r = remote()
+        if held_by_other(r):
+            return False
+        if _state.get("handed_over"):  # stepped aside for GitHub's search: wait for its result (or give up after an hour)
+            return bool(newer_than_ours(r)) or time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60
+        return True
     except Exception:
         return False
 

@@ -111,6 +111,7 @@ jobs:
           TZ: Asia/Kolkata
         run: |
           mkdir -p "$ELAKKU_HOSTED_ROOT" "$ELAKKU_RUN_DIR"
+          python -m app.hosted handover  # the laptop copy holds the data? it saves and steps aside (up to 12 minutes)
           python -m app.hosted restore
           python -m app.hosted fallback   # the owner's account only; "fallback everyone" for all accounts
       - name: Remove the data from this machine

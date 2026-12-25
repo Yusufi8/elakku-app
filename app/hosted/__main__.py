@@ -44,7 +44,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.hosted", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["serve", "start", "save", "invite", "users", "admin", "search", "backup", "scheduler", "import",
-                                                   "restore", "fallback", "reset-password", "training"])
+                                                   "restore", "fallback", "handover", "reset-password", "training"])
     parser.add_argument("arg", nargs="?", default="")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
@@ -96,6 +96,24 @@ def main() -> None:
     elif a.command == "restore":
         from . import sync
         print(sync.restore(), flush=True)
+    elif a.command == "handover":
+        # Before GitHub's stand-in search restores the data: if the laptop copy holds it, ask it to step aside, and
+        # wait up to 12 minutes for it to save and let go (it checks every 2 minutes).
+        import time
+        from . import sync
+        r = sync.remote()
+        other = sync.held_by_other(r)
+        if other != "laptop":
+            print("Nothing to ask: " + (f"{other} writes the data." if other else "nobody else writes the data now."), flush=True)
+            return
+        print("The laptop copy has the data: asking it to step aside for the search (up to 12 minutes)...", flush=True)
+        sync.ask_handover(r)
+        for _ in range(24):
+            time.sleep(30)
+            if not sync.held_by_other(r):
+                print("It let go: searching here with its newest data.", flush=True)
+                return
+        print("It didn't answer (asleep or closed): no search this time.", flush=True)
     elif a.command == "fallback":
         # GitHub's daily-search workflow runs this only while the server is suspended (.github/workflows/daily.yml), so
         # there is one writer to the storage at a time. A separate process from restore: the server keys it brought

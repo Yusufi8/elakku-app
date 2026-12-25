@@ -22,7 +22,7 @@
   <tr>
     <td><a href="/jobs/{{ v.job.id }}">{{ v.job.title }}</a><div class="muted small">{{ v.job.company }}</div></td>
     <td><a href="/cv/{{ v.id }}">v{{ v.version }}</a></td>
-    <td class="small">{{ bases[v.base_key].label }}</td>
+    <td class="small">{{ (v.base_key|base_label) }}</td>
     <td class="small">{{ v.created_at.strftime('%d %b %Y %H:%M') }}</td>
     <td class="{{ 'ok' if v.status == 'Approved' else ('muted' if v.status == 'Superseded' else ('bad' if v.status == 'Rejected' else 'warn')) }}">{{ v.status|cv_label }}{% if v.version == v.job.cv_versions[0].version %} <span class="chip ok">Latest</span>{% endif %}</td>
   </tr>

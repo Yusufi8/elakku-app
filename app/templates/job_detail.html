@@ -156,7 +156,7 @@
   <div class="panel">
     <h2>Tailored CV and cover letter</h2>
     {% if v %}
-      <div class="small">Using <a href="/cv/{{ v.id }}">v{{ v.version }}</a> ({{ bases[v.base_key].label }}) ·
+      <div class="small">Using <a href="/cv/{{ v.id }}">v{{ v.version }}</a> ({{ (v.base_key|base_label) }}) ·
         <span class="{{ 'ok' if v.status == 'Approved' else 'warn' }}">{{ 'waiting for your check' if v.status == 'Awaiting Review' else v.status|lower }}</span>
         {% if match is not none %} · keyword match <b>{{ match }}%</b> of this job's skills{% endif %}</div>
       <div class="actions" style="margin:6px 0"><a class="btn secondary" href="/cv/{{ v.id }}/edit">Preview and edit</a><a class="btn ghost" href="/cv/{{ v.id }}">Check line by line</a></div>
@@ -174,7 +174,7 @@
       <form method="post" action="/jobs/{{ job.id }}/package" onsubmit="this.querySelector('button').textContent='Creating…'">
         <label>Base CV</label>
         <select name="base_key">
-          <option value="auto">Automatic: {{ bases[auto_key].label }} ({{ auto_reason }})</option>
+          <option value="auto">Automatic: {{ (auto_key|base_label) }} ({{ auto_reason }})</option>
           {% for k, b in choices.items() %}<option value="{{ k }}">{{ b.label }}</option>{% endfor %}
         </select>
         <div class="actions"><button>Create tailored CV and cover letter</button></div>
@@ -266,7 +266,7 @@
           <div><label>Date</label><input type="date" name="applied_date" value="{{ today }}"></div>
           <div><label>Remind me to follow up in</label><select name="follow_up_days">
             {% for d in [5, 7, 10, 14, 0] %}<option value="{{ d }}" {{ 'selected' if d == 7 }}>{{ d ~ ' days' if d else 'no reminder' }}</option>{% endfor %}</select></div>
-          <div><label>CV version sent</label><input name="cv_version" value="{{ ('v' ~ v.version ~ ' (' ~ bases[v.base_key].label ~ ') ' ~ kit.cv ~ '-page') if v else '' }}"></div>
+          <div><label>CV version sent</label><input name="cv_version" value="{{ ('v' ~ v.version ~ ' (' ~ (v.base_key|base_label) ~ ') ' ~ kit.cv ~ '-page') if v else '' }}"></div>
         </div>
         <label>Note (optional)</label><input name="note" placeholder="e.g. referred by …, Easy Apply, applied on app">
         <div class="actions"><button>I've applied</button></div>
