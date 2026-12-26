@@ -23,7 +23,10 @@ MARKERS = HERE / "scripts" / ".private-markers"
 
 # The owner's own working docs: status reports, decisions, UAT and QA notes, plans with their job search in them.
 PRIVATE = ["docs/HANDOVER.md", "docs/decisions.md", "docs/status-report.md", "docs/lazy-apply.md",
-           "docs/plan-2026-12-*.md", "docs/qa-*.md", "docs/uat-*.md", "MOVING.md", "scripts/.private-markers"]
+           "docs/plan-2026-12-*.md", "docs/qa-*.md", "docs/uat-*.md", "MOVING.md", "scripts/.private-markers",
+           # Sprint 13 starts from the owner's own job search (counts of waiting CVs, applications, test mode): it went
+           # public on 26 Dec before this line; later plans that read the owner's data go here too.
+           "docs/plan-2027-01-sprint13.md"]
 
 SECRETS = [r"\bgsk_[A-Za-z0-9]{20,}", r"\bhf_[A-Za-z0-9]{20,}", r"\bsk-or-[A-Za-z0-9-]{20,}", r"\bAIza[0-9A-Za-z_-]{30,}",
            r"\b[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}", r"\bghp_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{30,}",

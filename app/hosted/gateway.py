@@ -838,6 +838,9 @@ async def whatsapp_hook(request: Request):
     return {"ok": True}
 
 
+WHATSAPP_FILE_MAX = 10_000_000  # bytes: a CV, as on Telegram (tgui.CV_MAX)
+
+
 # Numbers with no account, and when each was last answered. Every reply counts toward the server's free messages a
 # month, shared by everyone, so a stranger gets one answer a day however much they write.
 _strangers: dict[str, str] = {}
@@ -870,8 +873,20 @@ async def whatsapp_message(m: dict) -> None:
                                             f"WhatsApp{f' on {PUBLIC_URL}' if PUBLIC_URL else ''}.")
         return
     store.whatsapp_heard(user["id"])  # the free 24-hour window is open again
+    update = {"text": m["text"], "tap": m["tap"], "other": m.get("other", "")}
+    doc = m.get("document")
+    if doc:  # your CV as a file: fetched here (only the server has Meta's token), read by your own workspace
+        import base64
+        try:
+            data = await whatsapp.download(doc["id"], WHATSAPP_FILE_MAX)
+            update["file"] = {"name": doc["name"], "mime": doc["mime"], "data": base64.b64encode(data).decode()}
+        except ValueError:
+            update["file"] = {"name": doc["name"], "mime": doc["mime"], "error": "too big"}
+        except (httpx.HTTPError, KeyError) as e:
+            log.warning("WhatsApp file download failed: %s", e)
+            update["file"] = {"name": doc["name"], "mime": doc["mime"], "error": "download"}
     client = await workspaces.client(user["id"])
-    await client.post("/whatsapp/update", json={"text": m["text"], "tap": m["tap"], "other": m.get("other", "")})
+    await client.post("/whatsapp/update", json=update)
 
 
 @app.post("/internal/whatsapp/send")

@@ -1,0 +1,75 @@
+# What's new in Elakku
+
+Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
+and the Android app. Newest first.
+
+## 1.4.0 (26 December 2026)
+
+- **WhatsApp reads your CV.** Send your CV to Elakku's WhatsApp as a PDF or Word file and it becomes a profile draft
+  to check, as on Telegram (before, WhatsApp read only text). The server fetches the file from Meta; your own
+  workspace reads it. When the server has a WhatsApp number, the setup list says "Telegram or WhatsApp".
+- **A copy can start the daily search itself**, until a date you choose (`ELAKKU_SEARCH_HERE_UNTIL`, or a
+  `search-here-until.txt` next to the online copy's data). For when the scheduled run on GitHub can't run. It never
+  searches while another copy has the data, and stops by itself after the date.
+- GitHub's daily log shows each search's own summary line ("Search #40 done: 20 new jobs").
+
+## 1.3.0 (26 December 2026)
+
+- **The Odoo partner sites source works on the daily run on GitHub again.** It failed on every run there for
+  days, because a folder it saves into didn't exist yet. The public lists it reads (Odoo's partner directory, visa
+  sponsor registers) are now kept between runs, so the directory is read every 14 days, not every day.
+- **Search problems are shown.** The daily log prints each search's summary and any source that failed (also as a
+  warning on the run's page). Today and the morning message name a source that failed in its last two searches.
+- **Test mode says so.** While test mode is on, Today shows where each waiting CV would go (to the company's own
+  address, a guessed address, the company's form, or a job site where you apply yourself) and offers the switch:
+  **Apply for real… → Yes, send to employers from now on**. In Telegram, **/live** shows the same with a confirm
+  button and **/test** turns test mode back on. The Approve button says what really happens ("🧪 Approve: test email
+  to you"). Nothing turns test mode off but your own tap.
+- The daily run on GitHub first asks whether a search is due, on a throwaway copy of the data. Runs with nothing to
+  do end in a minute or two, without pausing a laptop copy or installing what CVs need.
+- The heavier checks (Windows, macOS, the Android emulator) run on the public repository.
+
+## 1.2.1 (26 December 2026)
+
+- **The Android app is signed with Elakku's official key**, and every Elakku vouches for that key
+  (`/.well-known/assetlinks.json`). So the app opens full screen on any `https://` address, and each new version
+  installs over the old one. If you installed an earlier app, uninstall it once.
+- A laptop copy that stepped aside for GitHub's daily search starts again at once when that search had nothing new
+  to save (it used to wait an hour).
+- The one-line installers find the newest version from the release page instead of GitHub's API, which allows only
+  60 requests an hour per network.
+
+## 1.2.0 (25 December 2026)
+
+- **An Android app.** Download `Elakku-Android.apk`, type your Elakku's address once (or tap **Open in the app** on
+  Elakku's phone page), and it opens like an app. Press and hold its icon for **Change address**. It's built and
+  tried on an Android emulator on every change.
+- **Deploy to Render**: one button for your own online copy on Render's free plan.
+- **A website** for the project: https://yusufi8.github.io/elakku-app/
+- On a computer, Elakku opens in its own window like an app when Chrome, Edge, Chromium or Brave is installed.
+- Fixes: a laptop copy no longer pauses a second, needless hour after GitHub's search; errors from the online copy
+  in plain words; quieter logs; the icons show the logo's E.
+
+## 1.1.1 (25 December 2026)
+
+- GitHub's daily search no longer skips while a laptop copy is open: they hand the data over, and the laptop copy
+  pauses for those minutes and reloads the result by itself.
+- A full check of every page and every Telegram command, now a permanent test, which found and fixed two hidden
+  crashes.
+
+## 1.1.0 (25 December 2026)
+
+- **A guided start**: a six-step welcome (your CV, your field, places, the AI with a one-button local model or a
+  free key, Telegram and Gmail step by step, how to use it and the phone).
+- **One-line install** for Windows, macOS and Linux.
+- **Share a private link** to use Elakku from your phone anywhere, free (a password first; QR codes to scan).
+
+## 1.0.0 (25 December 2026)
+
+The first public release (AGPL-3.0): a daily search across job sites and your email's job alerts; a score out of
+100 for each job with a reason for every point; a CV for each job from your own facts (PDF and Word, nothing
+invented); approving from Telegram (or Discord) or the web page; applications sent from your own Gmail and company
+forms filled for you to submit; employers' replies and bounced emails read; visa checks; offers compared in your
+own currency; interview practice; an online copy on Render's free plan with the data locked in a private Hugging
+Face dataset; double-click launchers for Windows, macOS and Linux; and an optional relay in your own free Cloudflare
+account that keeps the bot awake.

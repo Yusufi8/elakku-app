@@ -7,7 +7,7 @@ for each job from your own facts, and tracks every application from "Discovered"
 
 Nothing is sent or submitted until you approve it, from a phone or a laptop: Telegram buttons or the web page.
 
-Website: **https://yusufi8.github.io/elakku-app/** · Downloads: [Releases](https://github.com/Yusufi8/elakku-app/releases/latest)
+Website: **https://yusufi8.github.io/elakku-app/** · What's new: [CHANGELOG.md](CHANGELOG.md) · Downloads: [Releases](https://github.com/Yusufi8/elakku-app/releases/latest)
 (the zip for Windows, macOS and Linux, and the Android app)
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Yusufi8/elakku-app)
@@ -739,11 +739,15 @@ Oracle Cloud's free tier: [deploy/README.md](deploy/README.md).
   `/week`, `/queue` (CVs waiting for your OK, each with `/approve_12` and `/skip_12` to tap, and `/approve_all`),
   or send a job link to save it. Elakku's alerts arrive there too. Online, the server's bot
   (`ELAKKU_TELEGRAM_TOKEN`) serves everyone; each person links their chat from Account and privacy.
+  **Test mode** (Connections → Sending) sends every approval to your own address and stops forms before Submit;
+  while it's on, Today and Telegram say so. `/live` shows where your waiting CVs would go and asks before turning it
+  off; `/test` turns it back on.
 - **WhatsApp** (online only; Account and privacy → WhatsApp): the same messages, buttons and steps as Telegram,
   through WhatsApp's official Cloud API and one number for the server (`app/hosted/whatsapp.py`, `app/whatsapp.py`).
   Free by design: Elakku writes there only within a day of your last message (WhatsApp's free service window, up to
   1,000 messages a month per number, stopped at 950); what comes later waits and arrives when you next write ("hi").
-  Telegram still gets everything at once. Set up once by whoever runs the server: a Meta developer app with the
+  Telegram still gets everything at once. Send your CV there as a PDF or Word file and it becomes a profile draft, as
+  on Telegram. Set up once by whoever runs the server: a Meta developer app with the
   WhatsApp product, a number, a permanent token, then the five `ELAKKU_WHATSAPP_*` settings (see render.yaml) and
   the webhook `https://<address>/whatsapp/hook` subscribed to *messages*.
 - **Google Drive** is not connected: it would need every user to set up Google Cloud credentials (or the

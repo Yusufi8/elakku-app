@@ -259,6 +259,16 @@ def telegram_linked() -> bool:
     return bool(os.environ.get("ELAKKU_TELEGRAM_CHAT") if HOSTED else telegram.load().get("chat_id"))
 
 
+def _whatsapp_offered() -> bool:
+    """Online, when the server has a WhatsApp number: Telegram or WhatsApp, either does the mornings."""
+    return HOSTED and os.environ.get("ELAKKU_WHATSAPP_OFFERED") == "1"
+
+
+def _whatsapp_linked() -> bool:
+    from . import whatsapp
+    return HOSTED and whatsapp.linked()
+
+
 def setup_checklist(profile: dict, jobs: list, gmail_connected: bool) -> list[dict]:
     """First-run steps, each checked from real data."""
     return [
@@ -266,7 +276,8 @@ def setup_checklist(profile: dict, jobs: list, gmail_connected: bool) -> list[di
          "done": not is_new_profile(profile) and not profile.get("review_flags"), "href": "/setup" if is_new_profile(profile) else "/profile"},
         {"label": "Connect Gmail for LinkedIn, Indeed and Naukri alerts",
          "done": gmail_connected, "href": "/connections#gmail"},
-        {"label": "Get your jobs and approve CVs in Telegram", "done": telegram_linked(),
+        {"label": "Get your jobs and approve CVs in Telegram" + (" or WhatsApp" if _whatsapp_offered() else ""),
+         "done": telegram_linked() or _whatsapp_linked(),
          "href": "/account#telegram" if HOSTED else "/connections#telegram"},
         *([] if HOSTED else [{"label": "Turn on the daily job search", "done": schedule_status() == "installed", "href": "/discovery"}]),
         {"label": "Approve your first tailored CV", "done": any(v.status == "Approved" for j in jobs for v in j.cv_versions),

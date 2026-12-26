@@ -76,6 +76,9 @@ def env_for(uid: int) -> dict:
         env["ELAKKU_TELEGRAM_CHAT"] = user["tg_chat"]  # where this person's alerts go
     if user and user["wa_number"]:
         env["ELAKKU_WHATSAPP"] = "1"  # alerts also go to WhatsApp, through the gateway (app/whatsapp.py)
+    from . import whatsapp
+    if whatsapp.configured():
+        env["ELAKKU_WHATSAPP_OFFERED"] = "1"  # the server has a WhatsApp number: the setup list offers it
     env["ELAKKU_UID"] = str(uid)
     if user and user["admin"]:
         env["ELAKKU_OWNER"] = "1"  # the server's owner: sets up its relay (app/relay.py)

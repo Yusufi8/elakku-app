@@ -12,6 +12,8 @@ A Telegram message becomes:
     a link button                a line with the address under the text
     a question ("ask")           the text, and the next thing you type is taken as the answer
     a picture or a file          the picture or file, then its buttons
+
+And back: a CV you send as a file (PDF or DOCX) is fetched by the server and read into a profile draft, as on Telegram.
 """
 import base64
 import html
@@ -180,8 +182,18 @@ def handle(body: dict) -> None:
     try:
         waited = flush()
         tap, text = (body.get("tap") or "").strip(), (body.get("text") or "").strip()
+        f = body.get("file")
+        if f:  # a file you sent, e.g. your CV (PDF or DOCX): read the same way as on Telegram
+            if f.get("error") == "download":
+                send([{"text": "I couldn't fetch that file from WhatsApp. Send it again in a minute."}])
+                return
+            data = base64.b64decode(f.get("data") or "") if not f.get("error") else b""
+            tgui.handle({"message": {"document": {"file_name": f.get("name") or "", "mime_type": f.get("mime") or "",
+                                                  "file_size": tgui.CV_MAX + 1 if f.get("error") == "too big" else len(data),
+                                                  "data": data}}})
+            return
         if body.get("other"):
-            send([{"text": "I can only read text here. Send your CV from the website, or type what you need."}])
+            send([{"text": "I can read text, and your CV sent as a PDF or DOCX file. Type what you need."}])
             return
         if tap:
             tgui.handle({"callback_query": {"id": "", "data": tap, "message": {}}})

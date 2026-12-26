@@ -732,11 +732,14 @@ def on_document(db, doc: dict) -> list[dict]:
     if (doc.get("file_size") or 0) > CV_MAX:
         return too_big
     send([{"text": "📥 Got it. Reading your CV… this takes up to a minute."}])
-    try:
-        data = telegram.download(doc["file_id"], CV_MAX)
-    except (httpx.HTTPError, ValueError, KeyError) as e:
-        log.warning("Telegram file download failed: %s", e)
-        return [{"text": "I couldn't fetch that file from Telegram. Send it again in a minute."}]
+    if doc.get("data") is not None:  # already fetched (WhatsApp: by the server)
+        data = doc["data"]
+    else:
+        try:
+            data = telegram.download(doc["file_id"], CV_MAX)
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            log.warning("Telegram file download failed: %s", e)
+            return [{"text": "I couldn't fetch that file from Telegram. Send it again in a minute."}]
     if len(data) > CV_MAX:
         return too_big
     try:

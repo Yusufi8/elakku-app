@@ -89,9 +89,31 @@ def incoming(payload: dict) -> list[dict]:
                     out.append({"from": who, "text": "", "tap": str(picked.get("id") or "")})
                 elif kind == "button":  # a template's quick reply
                     out.append({"from": who, "text": "", "tap": str((m.get("button") or {}).get("payload") or "")})
+                elif kind == "document":  # a file, e.g. your CV: fetched from Meta, then read like Telegram's
+                    d = m.get("document") or {}
+                    out.append({"from": who, "text": "", "tap": "", "document": {
+                        "id": str(d.get("id") or ""), "name": str(d.get("filename") or "file"),
+                        "mime": str(d.get("mime_type") or "")}})
                 else:  # a photo, a voice note, a sticker: nothing Elakku reads here
                     out.append({"from": who, "text": "", "tap": "", "other": kind or "message"})
     return out
+
+
+async def download(media_id: str, limit: int) -> bytes:
+    """A file someone sent: Meta gives its address first, then the file (both need the token). ValueError when it's
+    bigger than `limit` bytes."""
+    auth = {"Authorization": f"Bearer {settings()['token']}"}
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.get(f"{API}/{media_id}", headers=auth)
+        r.raise_for_status()
+        info = r.json()
+        if int(info.get("file_size") or 0) > limit:
+            raise ValueError("too big")
+        f = await client.get(info["url"], headers=auth)
+        f.raise_for_status()
+        if len(f.content) > limit:
+            raise ValueError("too big")
+        return f.content
 
 
 # --- sending ------------------------------------------------------------------------------------------------------

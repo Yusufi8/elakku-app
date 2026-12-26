@@ -69,6 +69,9 @@ def test_githubs_daily_log_shows_the_search_and_its_failed_sources(capsys, monke
     printed = capsys.readouterr().out
     assert "Daily search for #1: 2026-12-26 12:00 Search #40 done: 3 new job(s)." in printed
     assert "Daily search for #1: Morning queue: made the CV for 3 job(s)." in printed
+    out = "Gmail: {'emails': 0}\n2026-12-26 15:12 Search #40 done: 20 new job(s).\nshine: 88 listings in 8s\nAddresses: looked up 24 job(s), found 17."
+    hosted_jobs.report(1, out)  # 26 Dec, live: the summary sat in the middle and only the first and last lines showed
+    assert "Daily search for #1: 2026-12-26 15:12 Search #40 done: 20 new job(s)." in capsys.readouterr().out
     assert "::warning::Daily search for #1: odoo_partners failed: FileNotFoundError" in printed
     hosted_jobs.report(1, "")  # --if-due had nothing to do: said, instead of a silent "Nothing new to save."
     assert "nothing to do now (today's search already ran" in capsys.readouterr().out

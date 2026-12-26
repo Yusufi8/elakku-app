@@ -57,6 +57,7 @@ def any_due(only_admins: bool = True) -> bool:
     return due
 
 
+KEY_LINE = re.compile(r"Search #\d+ |Morning queue|Translated \d+|Closed since")
 FAILED_SOURCE = re.compile(r"^\s*(\w+): FAILED \((.*)\)$")
 
 
@@ -76,8 +77,9 @@ def report(uid: int, out: str, code: int = 0, err: str = "") -> None:
     lines = out.strip().splitlines()
     if not lines and not code:
         say(f"Daily search for #{uid}: nothing to do now (today's search already ran, or it isn't time yet).")
-    for line in dict.fromkeys(lines[:1] + lines[-1:]):
-        say(f"Daily search for #{uid}: {line}")
+    key = [line for line in lines if KEY_LINE.search(line)]  # "Search #40 done: 20 new job(s)." and the CVs made
+    for line in dict.fromkeys(lines[:1] + key + lines[-1:]):
+        say(f"Daily search for #{uid}: {line.strip()}")
     for line in lines:
         m = FAILED_SOURCE.match(line)
         if m:

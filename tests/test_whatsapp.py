@@ -85,7 +85,7 @@ def test_what_you_write_is_answered_on_whatsapp_only(linked, monkeypatch):
     whatsapp.handle({"text": "Immediate"})
     assert replies == [("Job 5 · question 2\nNotice period?", "Immediate")] and sent[-1][0]["text"]["body"] == "Saved."
     whatsapp.handle({"other": "image"})
-    assert "only read text" in sent[-1][0]["text"]["body"]
+    assert "your CV sent as a PDF or DOCX file" in sent[-1][0]["text"]["body"]
 
 
 def test_alerts_go_to_both(linked, monkeypatch):
