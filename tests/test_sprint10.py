@@ -196,5 +196,9 @@ def test_the_install_scripts_are_valid_and_get_the_newest_release():
     assert "releases/latest" in sh and "Elakku-Linux.sh" in sh and "ELAKKU_NO_SHORTCUT" in sh
     ps = (ROOT / "install" / "install.ps1").read_text()
     assert "releases/latest" in ps and "Elakku-Windows.cmd" in ps and "Unblock-File" in ps
+    # The newest version from the release page's redirect first, not GitHub's API (60 an hour per address: it
+    # refused GitHub's own machines on 26 Dec); the API only as the fallback.
+    for text in (sh, ps):
+        assert text.index("github.com/$") < text.index("api.github.com")
     readme = (ROOT / "README.md").read_text()
     assert "install/install.ps1" in readme and "iex" in readme and "install/install.sh" in readme

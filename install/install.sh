@@ -10,8 +10,18 @@ REPO="${ELAKKU_REPO:-Yusufi8/elakku-app}"
 DEST="${ELAKKU_APP_DIR:-$HOME/Elakku-app}"
 say() { printf '%s\n' "$*"; }
 
+latest_tag() {
+  # The release page sends you on to /releases/tag/vX.Y.Z. That isn't GitHub's API, so there's no hourly limit (the
+  # API allows 60 an hour per address without signing in, and refused GitHub's own shared machines on 26 Dec).
+  local url
+  url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || url=""
+  case "$url" in */releases/tag/?*) printf '%s\n' "${url##*/}"; return 0 ;; esac
+  curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1
+}
+
 say "Elakku: getting the newest version from github.com/$REPO ..."
-TAG=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)
+TAG=$(latest_tag || true)
 if [ -z "$TAG" ]; then say "Couldn't find a release. Check the internet connection and try again."; exit 1; fi
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
