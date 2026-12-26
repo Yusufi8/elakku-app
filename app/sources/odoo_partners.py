@@ -96,6 +96,9 @@ def partner_sites(refresh: bool = False, countries: list[str] | None = None) -> 
             partners = _crawl(country, HOME_PAGES if i == 0 else ABROAD_PAGES)
             if partners:  # never cache a failed crawl
                 cache[country] = {"fetched": time.time(), "partners": partners}
+                # The shared folder isn't in the saved copy (app/hosted/jobs.py SKIP_FILES), so on GitHub's daily run it
+                # doesn't exist yet: without this every partner-site search there failed (22-26 Dec).
+                CACHE.parent.mkdir(parents=True, exist_ok=True)
                 tmp = CACHE.with_name(f"{CACHE.name}.{os.getpid()}.tmp")  # online, other accounts may read it meanwhile
                 tmp.write_text(json.dumps({"countries": cache}, indent=1))
                 tmp.replace(CACHE)

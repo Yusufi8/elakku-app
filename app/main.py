@@ -25,7 +25,7 @@ from .capture import from_link, guess_fields
 from .channels import CHANNELS, detect as detect_channel, mailto
 from .db import CVVersion, DiscoveryRun, Feedback, Job, SessionLocal, STATUSES, init_db
 from .sources import ats
-from .discovery import import_alert, is_running, load_config, save_config, start_background
+from .discovery import import_alert, is_running, load_config, save_config, source_trouble, start_background
 from .exports import to_csv, to_xlsx
 from .letters import application_email, follow_up_email, portal_kit, quick_copy, thank_you_email
 from . import android, auth, cvcheck, cvdoc, cvimport, display, extension_api, fields, interview, network, notify, offers, referrals, settings, signals
@@ -228,9 +228,18 @@ def dashboard(request: Request, msg: str = "", db: Session = Depends(get_db)):
                 no_reply_days=no_reply_days, ref_due=referrals.due([c for j in jobs for c in j.contacts]),
                 email_pending=gmail.pending(db), gmail_on=email_on, gmail=gmail.load_settings(), gmail_imap=gmail.is_connected(),
                 setup=setup, msg=msg, active_jobs=[j for j in jobs if j.status not in ("Rejected", "Not Interested")],
-                search_health=search_health(last_run),
+                search_health=search_health(last_run), source_trouble=source_trouble(db), golive=_golive(db),
                 apply_list=apply_list(jobs, size=max(5, min(10, prefs["weekly_applications"]))),
                 today_iso=date.today().isoformat(), interviews=_interviews_soon(db, jobs))
+
+
+def _golive(db) -> dict | None:
+    """While test mode is on: where the waiting CVs would go once it's off, for Today's notice (app/golive.py)."""
+    if not settings.test_mode():
+        return None
+    from . import golive
+    r = golive.readiness(db)
+    return {**r, "text": golive.summary(r)}
 
 
 def _interviews_soon(db, jobs: list) -> dict:

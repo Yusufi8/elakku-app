@@ -6,6 +6,8 @@ requests. While the gateway is awake it also reads, once an hour, the new mail o
 (`--replies`: no search), so an employer's answer reaches Telegram within the hour. Once a day it backs up all accounts; backups older than BACKUP_KEEP days are deleted, here and
 in the optional off-site copy, so a deleted account is gone from backups within that time.
 """
+import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -34,13 +36,54 @@ def search_all(only_admins: bool = False) -> None:
         try:
             r = subprocess.run([sys.executable, "-m", "app.discover", "--if-due"], cwd=ROOT, env=env_for(user["id"]),
                                capture_output=True, text=True, timeout=SEARCH_TIMEOUT)
-            lines = r.stdout.strip().splitlines()
-            for line in dict.fromkeys(lines[:1] + lines[-1:]):  # what it began with, and its summary
-                log.info("Daily search for #%s: %s", user["id"], line)
-            if r.returncode:
-                log.warning("Daily search for #%s failed: %s", user["id"], r.stderr.strip()[-500:])
+            report(user["id"], r.stdout, r.returncode, r.stderr)
         except subprocess.TimeoutExpired:
-            log.warning("Daily search for #%s took too long and was stopped", user["id"])
+            say(f"Daily search for #{user['id']} took too long and was stopped", warn=True)
+
+
+def any_due(only_admins: bool = True) -> bool:
+    """Whether any account's search (or afternoon quick look) is due now, asked of a copy of the data before GitHub's
+    daily run does anything heavy: two of its three runs a day find the search done, and used to ask the laptop copy
+    to pause and install everything first, for nothing."""
+    due = False
+    for user in store.users():
+        if (only_admins and not user["admin"]) or not (home(user["id"]) / "data" / "master_profile.json").exists():
+            continue
+        r = subprocess.run([sys.executable, "-m", "app.discover", "--due"], cwd=ROOT, env=env_for(user["id"]),
+                           capture_output=True, text=True, timeout=5 * 60)
+        answer = (r.stdout.strip().splitlines() or [f"couldn't tell ({r.stderr.strip()[-200:]})"])[-1]
+        say(f"Daily search for #{user['id']}: {answer}")
+        due = due or answer in ("due", "quick") or r.returncode != 0  # unsure: search, as before
+    return due
+
+
+FAILED_SOURCE = re.compile(r"^\s*(\w+): FAILED \((.*)\)$")
+
+
+def say(text: str, warn: bool = False) -> None:
+    """Printed, so GitHub's daily run shows it (its log doesn't show log.info); a warning is also marked on the run's
+    page there. 22-26 Dec a source failed on every run and the log only said "Nothing new to save."."""
+    print(text, flush=True)
+    if warn:
+        log.warning(text)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print("::warning::" + text.replace("\n", " "), flush=True)
+
+
+def report(uid: int, out: str, code: int = 0, err: str = "") -> None:
+    """One account's search, from `python -m app.discover --if-due`'s output: what it began with, its summary, and
+    each source that failed; or that it had nothing to do (today's search already ran)."""
+    lines = out.strip().splitlines()
+    if not lines and not code:
+        say(f"Daily search for #{uid}: nothing to do now (today's search already ran, or it isn't time yet).")
+    for line in dict.fromkeys(lines[:1] + lines[-1:]):
+        say(f"Daily search for #{uid}: {line}")
+    for line in lines:
+        m = FAILED_SOURCE.match(line)
+        if m:
+            say(f"Daily search for #{uid}: {m[1]} failed: {m[2][:300]}", warn=True)
+    if code:
+        say(f"Daily search for #{uid} failed: {err.strip()[-500:]}", warn=True)
 
 
 def gmail_on(uid: int) -> bool:

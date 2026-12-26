@@ -89,6 +89,9 @@ def test_without_pictures_the_pdf_comes_instead(db, bot, monkeypatch):
 
 def test_the_button_says_what_happens_for_each_way_of_applying(db, bot, monkeypatch):
     j = _job(db)
+    # No hiring address found for it (on its own this test used to find hr@acme.in in the description and turn the job
+    # site's job into an email one; it passed only when an earlier test had already noted job 1 as having none).
+    monkeypatch.setattr(tgui, "_route", lambda job, look=True: None)
     monkeypatch.setattr("app.approve.method_for", lambda job, chosen="": "form")
     assert tgui.approve_button(j) == ("✅ Approve and fill their form", f"ok:{j.id}")
     monkeypatch.setattr("app.approve.method_for", lambda job, chosen="": "site")

@@ -677,6 +677,13 @@ button.busy::after { content: ""; position: absolute; inset: 0; margin: auto; wi
 .search-off-line { margin: -6px 0 12px; }
 button.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .search-off-line form { display: inline; margin: 0; }
+.golive p { margin: 0 0 6px; }
+.golive details { margin-top: 8px; }
+.golive summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--warn);
+  border-radius: 8px; cursor: pointer; font-weight: 600; list-style: none; }
+.golive summary::-webkit-details-marker { display: none; }
+.golive details[open] summary { margin-bottom: 8px; }
+.golive form { margin: 0; }
 
 /* Review and approve: how well the CV matches the job */
 .cv-match { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }

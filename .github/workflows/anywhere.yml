@@ -4,6 +4,8 @@ name: Runs anywhere
 # And the double-click launchers (install/), as a stranger would start them: no Python set up by the workflow, and
 # on Linux, macOS and one Windows run the launcher ignores any Python it finds and gets its own with uv
 # (ELAKKU_FORCE_UV=1). ELAKKU_LAUNCHER_CHECK=1: install, start, wait until Elakku answers, print OK, stop.
+# Runs by itself on the public repository (free machines there); on the private one only by hand (Actions → Run
+# workflow), which is also where macOS is checked (decision 103: the private repository's free minutes ran out).
 on:
   push:
     branches: ["main"]  # not again for a release tag: the same code already ran here, and Release tests its own zip;
@@ -21,6 +23,7 @@ permissions:
 
 jobs:
   smoke:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)
     strategy:
       fail-fast: false
       # macOS only on the private repository, which tests the very code the public copy is made from: on the public
@@ -38,6 +41,7 @@ jobs:
       - run: python scripts/smoke_anywhere.py
 
   launcher:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)
     strategy:
       fail-fast: false
       # The same four on the private repository; macOS left out on the public one (see smoke above). The last
@@ -78,6 +82,7 @@ jobs:
           exit /b 0
 
   one-line-install:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)
     # The one-line install (install/install.sh, install/install.ps1) on real machines, from the public release.
     # Not on macOS: GitHub is short of macOS machines ("not acquired by Runner… capacity constraints", 25 Dec, twice),
     # install.sh is the same script there, and the launcher job above already starts Elakku-macOS.command on macOS.

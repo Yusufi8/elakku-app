@@ -180,7 +180,9 @@ def message(jobs: list[Job], made: int = 0) -> tuple[str, str]:
         lines.append(f"{j.score} · {j.title} at {j.company}{' · ' + j.location if j.location else ''}\n"
                      f"   /approve_{j.id}   /skip_{j.id}   {LINK_URL}/cv/{j.cv_versions[0].id}")
     more = f"\n…and {len(jobs) - 10} more on the Today page." if len(jobs) > 10 else ""
-    after = ("A job that applies by email is sent as soon as you approve it (your setting); the rest wait for you "
+    after = ("🧪 Test mode is on: approving sends the CV to you, not the employer. Turn it off on Today or with /live."
+             if settings.test_mode() else
+             "A job that applies by email is sent as soon as you approve it (your setting); the rest wait for you "
              "under Ready to send." if settings.load().get("auto_email") else
              "Nothing is sent to employers: you still apply yourself.")
     return title, ("\n\n".join(lines) + more + f"\n\n/approve_all approves every one. {after}")

@@ -2,6 +2,21 @@
 {% from "_icons.html" import icon %}
 {% block content %}
 {% if msg %}<div class="notice good">{{ msg }}</div>{% endif %}
+{% if golive %}
+<div class="notice golive" role="status">
+  <p><b>🧪 Test mode is on.</b> Approving sends the CV to your own Gmail, not to the employer, and company forms stop before Submit.</p>
+  <p>{{ golive.text }}</p>
+  <details>
+    <summary>Apply for real…</summary>
+    <form method="post" action="/settings">
+      <input type="hidden" name="test_mode" value="0">
+      <input type="hidden" name="back" value="/?msg={{ 'Test mode is off: from now on, Approve sends your CV to the employer.'|urlencode }}">
+      <p class="small">From now on, Approve sends your CV to the employer. Nothing goes without your tap, and Connections → Sending turns test mode back on.</p>
+      <button>Yes, send to employers from now on</button>
+    </form>
+  </details>
+</div>
+{% endif %}
 <div class="page-head">
   <div>
     <h1>{% if new_profile %}Welcome to {{ app_name }}{% else %}Good {{ 'morning' if now_hour < 12 else ('afternoon' if now_hour < 17 else 'evening') }}, {{ profile.name.split()[0] }}{% endif %}</h1>
@@ -23,6 +38,10 @@
   <form method="post" action="/discovery/schedule" class="inline"><input type="hidden" name="action" value="install"><input type="hidden" name="back" value="/">
     <button class="linkish">Run it here daily</button></form>{% endif %}</div>
 {% endif %}
+
+{% for t in source_trouble %}
+<div class="small search-off-line"><span class="warn">⚠ {{ t.name }} failed in its last 2 searches ({{ t.why }}).</span> The other sources searched as usual.</div>
+{% endfor %}
 
 {% set done = setup|selectattr('done')|list|length %}
 {% if done < setup|length %}

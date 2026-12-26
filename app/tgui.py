@@ -284,14 +284,14 @@ def _email_to(job) -> str:
             or ((approve.preview_for(job) or {}).get("emails") or [""])[0])
 
 
-def how_it_goes(job) -> tuple[str, dict | None]:
+def how_it_goes(job, look: bool = True) -> tuple[str, dict | None]:
     """"email", "form" or "site", and the address found: a job site's job goes by email to the company itself when its
     hiring address was found (a direct application reads better than one of hundreds on LinkedIn), and so does a
-    company form that blocks automatic browsers."""
+    company form that blocks automatic browsers. look=False uses only addresses already looked up (no network)."""
     from . import approve
     chosen = _kept(job.id, "method")
     method = chosen or approve.method_for(job)
-    found = _route(job) if method != "email" or not _kept(job.id, "to") else None
+    found = _route(job, look=look) if method != "email" or not _kept(job.id, "to") else None
     if chosen:
         return method, found
     blocked_form = method == "form" and any("blocks automatic browsers" in b for b in (approve.preview_for(job) or {}).get("blockers") or [])
@@ -302,9 +302,14 @@ def how_it_goes(job) -> tuple[str, dict | None]:
 
 def approve_button(job) -> tuple[str, str]:
     """One button that approves and starts sending; its words say what happens next (and "guess" for a guessed address)."""
-    from . import mailer
+    from . import mailer, settings
     method, found = how_it_goes(job)
     to = _email_to(job) if method == "email" else ""
+    if settings.test_mode():  # the button says what really happens: nothing reaches the employer (decision 102)
+        if method == "form":
+            return ("🧪 Approve: fill their form (not sent)", f"ok:{job.id}")
+        if to and mailer.ready():
+            return ("🧪 Approve: test email to you", f"oa:{job.id}")
     if to and mailer.ready():
         guess = " (a guess)" if found and found.get("guess") and found["email"] == to else ""
         return (f"✅ Approve and email {to}{guess}"[:64], f"oa:{job.id}")
@@ -401,7 +406,46 @@ def next_review(db) -> list[dict]:
     if len(waiting) > 1 and out:
         out[-1] = {**out[-1], "text": out[-1]["text"] + f"\n\n({len(waiting) - 1} more after this one)",
                    "buttons": (out[-1].get("buttons") or []) + [[("⏭ Next CV", "rv")]]}
+    if out and test_line():
+        out[-1] = {**out[-1], "text": out[-1]["text"] + "\n" + test_line()}
     return out
+
+
+def test_line() -> str:
+    """While test mode is on, one line under the morning cards and /review (decision 102); "" otherwise."""
+    from . import settings
+    return "🧪 Test mode: approving sends it to you, not the employer. /live to apply for real." if settings.test_mode() else ""
+
+
+def live(db) -> list[dict]:
+    """/live: while test mode is on, where the waiting CVs would go once it's off, and the owner's own switch."""
+    from . import golive, settings
+    if not settings.test_mode():
+        return [{"text": "✅ You're applying for real: Approve sends your CV to the employer, only after your tap. "
+                         "/test turns test mode back on."}]
+    return [{"text": "🧪 <b>Test mode is on.</b> Approving sends the CV to your own Gmail, not to the employer, and "
+                     "company forms stop before Submit.\n\n" + _esc(golive.summary(golive.readiness(db)))
+                     + "\n\nFrom now on, Approve would send your CV to the employer. Nothing goes without your tap.",
+             "html": True, "buttons": [[("✅ Yes, send to employers from now on", "gl:yes")], [("🧪 Keep testing", "gl:no")]]}]
+
+
+def go_live(answer: str) -> list[dict]:
+    """The /live buttons. Only this tap (or Today's switch) turns test mode off."""
+    from . import settings
+    if answer != "yes":
+        return [{"text": "OK, still testing: approvals go to you. /live when you're ready."}]
+    settings.save(test_mode=0)
+    if settings.test_mode():  # ELAKKU_TEST_MODE=1 on this computer forces it on
+        return [{"text": "Test mode is forced on where Elakku runs (the ELAKKU_TEST_MODE setting), so nothing changed."}]
+    return [{"text": "✅ Test mode is off. From now on, Approve sends your CV to the employer (still only after your "
+                     "tap). /test turns test mode back on.", "buttons": [[("📄 Review CVs", "rv")]]}]
+
+
+def test_on() -> list[dict]:
+    """/test: test mode on again (approvals go to you)."""
+    from . import settings
+    settings.save(test_mode=1)
+    return [{"text": "🧪 Test mode is on: approving sends the CV to you, not the employer. /live to apply for real."}]
 
 
 def _done(job) -> dict:
@@ -542,6 +586,8 @@ def on_tap(db, code: str) -> list[dict]:
     if code == "rv":  # the next CV waiting for your OK
         return next_review(db)
     action, _, rest = code.partition(":")
+    if action == "gl":  # /live's buttons: the owner's own switch out of test mode
+        return go_live(rest)
     if action == "pr":  # interview practice (app/stories.py)
         from . import stories
         return stories.practice_start(db) if rest == "start" else stories.practice_tap(db, rest)
@@ -851,6 +897,10 @@ def handle(update: dict) -> None:
             send(next_card(db))
         elif cmd in ("/review", "/queue"):
             send(next_review(db))
+        elif cmd == "/live":
+            send(live(db))
+        elif cmd == "/test":
+            send(test_on())
         elif cmd == "/setup":
             send(chat.setup_start())
         elif cmd == "/profile":
@@ -924,7 +974,7 @@ HELP = ("👋 <b>Elakku: your job assistant</b>\n\n"
         "<b>Just talk to me:</b>\n• apply to the best 3 Odoo jobs in Chennai\n• find Odoo jobs in Chennai\n• show 2 · apply to it · skip 3\n• what's waiting\n"
         "• how am I doing\n• remember I won't relocate\n• don't show Acme\n• pause for a week\n"
         "• numbers (add figures to your CV lines)\n• practice (interview questions, one at a time)\n\n"
-        "<b>Commands:</b> /review /swipe /board /status /profile /numbers /practice /setup\n\n"
+        "<b>Commands:</b> /review /swipe /board /status /profile /numbers /practice /setup /live\n\n"
         "Send me any job link to save it, or your CV (PDF or DOCX) to fill in your profile. "
         "Nothing is ever sent without your tap.")
 
@@ -955,7 +1005,8 @@ def review_cards(db, limit: int = 5) -> list[dict]:
     waiting.sort(key=lambda j: (how_it_goes(j)[0] == "site", -(j.score or 0)))
     out = [{"text": f"☀️ Good morning! {len(waiting)} CV{'s' if len(waiting) > 1 else ''} ready for your OK. Here are the best "
                     f"{min(limit, len(waiting))}: read each CV and tap the green button to approve and send."
-                    + (f" Send /review for the other {len(waiting) - limit}." if len(waiting) > limit else "")}]
+                    + (f" Send /review for the other {len(waiting) - limit}." if len(waiting) > limit else "")
+                    + (f"\n{test_line()}" if test_line() else "")}]
     for job in waiting[:limit]:  # the CV itself, ready to read: one tap per job
         out += cv_messages(job)
     return out

@@ -91,15 +91,43 @@ jobs:
         with:
           python-version: "3.10"
           cache: pip
-      - name: Install what the search needs (as in the Dockerfile)
+      - name: Install Elakku's Python packages
         if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        run: pip install -q -r requirements.txt
+      # Asked first, on a throwaway copy of the data: two of the three runs a day find the search done. Those end here,
+      # without asking the laptop copy to pause or installing what CVs need (decision 103).
+      - name: Is a search due?
+        id: due
+        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        env:
+          ELAKKU_SYNC_TOKEN: ${{ secrets.ELAKKU_SYNC_TOKEN }}
+          ELAKKU_SYNC_KEY: ${{ secrets.ELAKKU_SYNC_KEY }}
+          ELAKKU_HOSTED_ROOT: ${{ runner.temp }}/elakku-check
+          ELAKKU_RUN_DIR: ${{ runner.temp }}/elakku-check-run
+          ELAKKU_SYNC_HOLDER: github
+          TZ: Asia/Kolkata
+        run: |
+          mkdir -p "$ELAKKU_HOSTED_ROOT" "$ELAKKU_RUN_DIR"
+          python -m app.hosted restore
+          python -m app.hosted due
+          rm -rf "$ELAKKU_HOSTED_ROOT" "$ELAKKU_RUN_DIR"
+      - name: Install what the search needs (as in the Dockerfile)
+        if: steps.due.outputs.due == 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
                fonts-dejavu-core fonts-liberation poppler-utils libreoffice-writer-nogui
-          pip install -q -r requirements.txt
+      # Public lists (Odoo's partner directory, the visa sponsor registers; nothing personal) aren't in the saved copy.
+      # Kept between runs here, Odoo's directory is read every 14 days as meant, not on every run (165 pages, ~5 min).
+      - name: Public lists from the last run
+        if: steps.due.outputs.due == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/elakku/shared
+          key: elakku-shared-${{ github.run_id }}
+          restore-keys: elakku-shared-
       - name: Search here and save to the storage
-        if: steps.wake.outputs.suspended == 'true' && env.ELAKKU_SYNC_REMOTE != ''
+        if: steps.due.outputs.due == 'true'
         env:
           ELAKKU_SYNC_TOKEN: ${{ secrets.ELAKKU_SYNC_TOKEN }}
           ELAKKU_SYNC_KEY: ${{ secrets.ELAKKU_SYNC_KEY }}
@@ -114,6 +142,12 @@ jobs:
           python -m app.hosted handover  # the laptop copy holds the data? it saves and steps aside (up to 12 minutes)
           python -m app.hosted restore
           python -m app.hosted fallback   # the owner's account only; "fallback everyone" for all accounts
+      - name: Keep the public lists for the next run
+        if: always() && steps.due.outputs.due == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/elakku/shared
+          key: elakku-shared-${{ github.run_id }}
       - name: Remove the data from this machine
         if: always() && steps.wake.outputs.suspended == 'true'
-        run: rm -rf "${{ runner.temp }}/elakku" "${{ runner.temp }}/elakku-run"
+        run: rm -rf "${{ runner.temp }}/elakku" "${{ runner.temp }}/elakku-run" "${{ runner.temp }}/elakku-check" "${{ runner.temp }}/elakku-check-run"

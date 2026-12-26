@@ -126,6 +126,23 @@ def test_the_directory_keeps_each_partners_details(monkeypatch, tmp_path):
     assert makers["profile"] == "https://www.odoo.com/partners/makers-co-99"
 
 
+def test_the_partner_list_is_saved_where_its_folder_doesnt_exist_yet(monkeypatch, tmp_path):
+    """GitHub's daily run starts without the shared folder (it isn't in the saved copy): 22-26 Dec every partner-site
+    search there failed with FileNotFoundError and found nothing from the best source."""
+    from app.sources import odoo_partners as op
+    monkeypatch.setattr(op, "CACHE", tmp_path / "users-parent" / "shared" / "odoo_partners.json")
+
+    def get(url, timeout=None):
+        if url.endswith("india-101"):
+            return SimpleNamespace(text=LIST)
+        if "/page/" in url:
+            return SimpleNamespace(text="")
+        return SimpleNamespace(text=f'<a href="https://{url.rsplit("/", 1)[-1]}.example">site</a>')
+    monkeypatch.setattr(op, "_get", get)
+    assert op.partner_sites(countries=["india-101"])
+    assert op.cached("india-101")  # saved, so the next run in the same place reads it instead of crawling
+
+
 def test_odoo_partners_worth_a_pitch(monkeypatch, tmp_path):
     import json
     from app.sources import odoo_partners as op

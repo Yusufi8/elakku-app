@@ -390,6 +390,47 @@ def import_alert(text: str) -> tuple[int, int]:
     return len(raws), added
 
 
+SOURCE_NAMES = {"odoo_partners": "Odoo partner sites", "shine": "Shine", "cutshort": "Cutshort", "remotive": "Remotive",
+                "wwr": "We Work Remotely", "himalayas": "Himalayas", "jobicy": "Jobicy", "arbeitnow": "Arbeitnow",
+                "ats_watchlist": "the company job boards you watch", "jooble": "Jooble"}
+_RAN = re.compile(r"^(?P<key>\w+): (?:(?P<n>\d+) listings\b.*|FAILED \((?P<err>.*)\))$")
+
+
+def plain_failure(err: str) -> str:
+    """A source's error in a few words, for the Today page and the morning message."""
+    kind = err.split(":", 1)[0].strip()
+    if kind in ("FileNotFoundError", "PermissionError", "IsADirectoryError"):
+        return "a folder or file was missing"
+    if "Timeout" in kind:
+        return "the site didn't answer in time"
+    if kind == "Blocked":
+        return "the site refused automatic visits"
+    if kind in ("ConnectError", "ConnectionError", "RemoteProtocolError"):
+        return "couldn't reach the site"
+    m = re.search(r"\b(4\d\d|5\d\d)\b", err) if kind == "HTTPStatusError" else None
+    return f"the site answered {m.group(1)}" if m else kind or "an error"
+
+
+def source_trouble(db, runs: int = 2, look_back: int = 12) -> list[dict]:
+    """Sources that failed in each of their last `runs` searches: [{"key", "name", "why", "error"}]. Each source counts
+    its own searches (a quick look skips the partner sites), read from each run's log, where every source has a line."""
+    seen: dict[str, list] = {}
+    for run in (db.query(DiscoveryRun).filter(DiscoveryRun.status == "done")
+                .order_by(DiscoveryRun.started_at.desc()).limit(look_back)):
+        for line in (run.log or "").splitlines():
+            m = _RAN.match(line.strip())
+            if m:
+                seen.setdefault(m["key"], []).append(m["err"])  # None when it worked
+    return [{"key": k, "name": SOURCE_NAMES.get(k, k.replace("_", " ")), "why": plain_failure(errs[0]), "error": errs[0]}
+            for k, errs in seen.items() if len(errs) >= runs and all(errs[:runs])]
+
+
+def trouble_note(db) -> str:
+    """The morning message's first line when a source keeps failing ("" when none does)."""
+    return "".join(f"⚠️ {t['name']} failed in its last 2 searches ({t['why']}); the other sources searched as usual.\n"
+                   for t in source_trouble(db))
+
+
 def is_running() -> bool:
     """True while a search runs in this process or in another one (e.g. the cron job).
     A 'running' row older than an hour is treated as a crashed run."""

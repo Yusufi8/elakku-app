@@ -14,8 +14,11 @@
     python -m app.hosted restore               bring back the newest snapshot from the storage, then stop
     python -m app.hosted fallback [everyone]   while the server is down: the owner's daily search on this machine,
                                                saved back to the storage (run restore first, in its own process)
+    python -m app.hosted due [everyone]        after restore: is anyone's search due now? (GitHub's daily run asks
+                                               first, so a run with nothing to do ends in a minute)
 """
 import argparse
+import os
 
 from . import store
 from .config import PUBLIC_URL
@@ -44,7 +47,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.hosted", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["serve", "start", "save", "invite", "users", "admin", "search", "backup", "scheduler", "import",
-                                                   "restore", "fallback", "handover", "reset-password", "training"])
+                                                   "restore", "fallback", "handover", "reset-password", "training", "due"])
     parser.add_argument("arg", nargs="?", default="")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
@@ -115,6 +118,15 @@ def main() -> None:
                 return
         sync.handover_done(r)  # withdrawn, so a laptop that wakes later doesn't wait for a search that won't come
         print("It didn't answer (asleep or closed): no search this time.", flush=True)
+    elif a.command == "due":
+        # GitHub's daily run, on a throwaway copy of the data: is anyone's search due? When not, it ends here, without
+        # asking the laptop copy to pause or installing what CVs need (.github/workflows/daily.yml).
+        from . import jobs
+        due = jobs.any_due(only_admins=a.arg != "everyone")
+        print("A search is due: it runs now." if due else "No search is due now: nothing else to do.", flush=True)
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                f.write(f"due={'true' if due else 'false'}\n")
     elif a.command == "fallback":
         # GitHub's daily-search workflow runs this only while the server is suspended (.github/workflows/daily.yml), so
         # there is one writer to the storage at a time. A separate process from restore: the server keys it brought

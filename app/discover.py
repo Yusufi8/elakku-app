@@ -46,6 +46,15 @@ def is_quick_due(now: datetime, runs: list, from_hour: int = QUICK_FROM_HOUR) ->
             and not any(r.trigger == "quick" for r in today))
 
 
+def due_now(db) -> str:
+    """"due" (today's search), "quick" (the afternoon's quick look) or "not due: <why>", as --if-due would decide."""
+    recent = db.query(DiscoveryRun).filter(DiscoveryRun.started_at >= datetime.now() - timedelta(days=1)).all()
+    due, why = is_due(datetime.now(), recent, load_config().get("schedule_from_hour", 8))
+    if due:
+        return "due"
+    return "quick" if is_quick_due(datetime.now(), recent) else f"not due: {why}"
+
+
 def quick(db) -> int:
     """The afternoon's quick look: the fast sources and your email, and the CV made at once for the strongest new
     job, sent as a card. Quiet when there's nothing strong."""
@@ -129,6 +138,9 @@ def main(argv: list[str]) -> int:
         return 0
     init_db()
     db = SessionLocal()
+    if "--due" in argv:  # asked by GitHub's daily run before it does anything heavy (app/hosted: due)
+        print(due_now(db))
+        return 0
     if "--replies" in argv:
         replies(db)
         return 0
@@ -162,6 +174,11 @@ def main(argv: list[str]) -> int:
         meaning.update(db, load_profile())  # how close each job is to your work, shown on every job
     closed = morning.recheck(db) if run.status == "done" else []  # closed postings leave the queue before you're asked
     email_note = morning.closed_note(closed) + email_note
+    try:  # a source failing day after day is said once at the top (it went unseen for 4 days, 22-26 Dec)
+        from .discovery import trouble_note
+        email_note = trouble_note(db) + email_note
+    except Exception as e:
+        log.warning("Source check: %s", e)
     made = morning.prepare(db) if run.status == "done" else []
     tailored = morning.tailor(db) if run.status == "done" else []
     if tailored:
