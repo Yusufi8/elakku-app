@@ -10,7 +10,7 @@ on:
   push:
     branches: ["main"]  # not again for a release tag: the same code already ran here, and Release tests its own zip;
                         # two copies at once waited for the few free macOS machines and one was cancelled (25 Dec)
-    paths: ["start.py", "app/**", "requirements.txt", "scripts/smoke_anywhere.py", "install/**",
+    paths: ["start.py", "app/**", "requirements.txt", "scripts/smoke_anywhere.py", "scripts/check_autostart.py", "install/**",
             ".github/workflows/anywhere.yml"]
   workflow_dispatch:
 
@@ -80,6 +80,11 @@ jobs:
           if not "%CODE%"=="0" exit /b %CODE%
           findstr /c:"Getting Elakku ready" second.log && exit /b 1
           exit /b 0
+      - name: Opens by itself at sign-in and stops again; searches by itself; desktop notification (Sprint 14)
+        shell: bash
+        run: |
+          if [ -x .venv/Scripts/python.exe ]; then py=.venv/Scripts/python.exe; else py=.venv/bin/python; fi
+          "$py" scripts/check_autostart.py
 
   one-line-install:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)

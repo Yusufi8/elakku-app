@@ -87,13 +87,42 @@ def notify(title: str, body: str) -> None:
     from .notify import push
     # Phone alerts only get a link when it opens on the phone (ELAKKU_PUBLIC_URL is set).
     push(title.removeprefix("Elakku: "), body.replace(f"Open {LINK_URL}", "").strip(), click=PUBLIC_URL)
-    if not shutil.which("notify-send"):
-        return
+    desktop_notify(title, body)
+
+
+# Windows 10 and 11: a toast through Windows PowerShell's own app id (an unregistered one shows nothing), with the
+# text from environment variables, so nothing in a job title is ever read as a command.
+TOAST = r"""$ErrorActionPreference = 'Stop'
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$t = $x.GetElementsByTagName('text')
+[void]$t.Item(0).AppendChild($x.CreateTextNode($env:ELAKKU_TOAST_TITLE))
+[void]$t.Item(1).AppendChild($x.CreateTextNode($env:ELAKKU_TOAST_BODY))
+$id = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))"""
+
+
+def desktop_notify(title: str, body: str, system: str = "", run=subprocess.run, which=shutil.which) -> bool:
+    """A notification on this computer's desktop: Linux (notify-send), Windows (a toast) or macOS (Notification
+    Centre). True when it was shown as far as the system says; never raises."""
+    import os
+    system = system or ("windows" if os.name == "nt" else "mac" if sys.platform == "darwin" else "linux")
+    extra = {}
+    if system == "windows":
+        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", TOAST]
+        extra = {"env": {**os.environ, "ELAKKU_TOAST_TITLE": title, "ELAKKU_TOAST_BODY": body[:300]},
+                 "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    elif system == "mac":
+        cmd = ["osascript", "-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
+               "-e", "end run", title, body[:300]]
+    elif which("notify-send"):
+        cmd = ["notify-send", "--app-name=Elakku", title, body]
+    else:
+        return False
     try:
-        subprocess.run(["notify-send", "--app-name=Elakku", title, body], timeout=10, check=False,
-                       capture_output=True)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        return run(cmd, timeout=20, check=False, capture_output=True, **extra).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def sync_email() -> str:

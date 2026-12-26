@@ -230,3 +230,49 @@ def test_connections_names_the_forms_command_that_works_on_this_computer(client,
     monkeypatch.setattr(main, "_worker_state", lambda: {"url": "https://elakku.example", "browser": False})
     html = c.get("/connections").text
     assert "<code>python3 start.py forms</code>" in html and "./setup.sh" not in html
+
+
+# --- desktop notifications on every computer ---------------------------------------------------------------------
+
+def _fake_run(calls, code=0):
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return SimpleNamespace(returncode=code)
+    return run
+
+
+def test_windows_shows_a_toast_with_the_text_kept_out_of_the_command():
+    from app.discover import TOAST, desktop_notify
+    calls = []
+    title, body = "Elakku: 3 new jobs", "Odoo Developer at Acme'; Remove-Item C:\\ -Recurse #" + "x" * 400
+    assert desktop_notify(title, body, "windows", run=_fake_run(calls)) is True
+    (cmd, kw), = calls
+    assert cmd[0] == "powershell" and cmd[-1] == TOAST and title not in " ".join(cmd) and "Remove-Item" not in " ".join(cmd)
+    assert kw["env"]["ELAKKU_TOAST_TITLE"] == title and kw["env"]["ELAKKU_TOAST_BODY"] == body[:300]
+    assert "WindowsPowerShell" in TOAST and "$env:ELAKKU_TOAST_BODY" in TOAST
+
+
+def test_macos_uses_notification_centre_with_the_text_as_arguments():
+    from app.discover import desktop_notify
+    calls = []
+    assert desktop_notify("Elakku: new jobs", 'Say "hi"', "mac", run=_fake_run(calls))
+    (cmd, _), = calls
+    assert cmd[0] == "osascript" and cmd[-2:] == ["Elakku: new jobs", 'Say "hi"']
+
+
+def test_linux_uses_notify_send_when_it_is_there_and_nothing_fails():
+    from app.discover import desktop_notify
+    calls = []
+    assert desktop_notify("t", "b", "linux", run=_fake_run(calls), which=lambda n: None) is False and not calls
+    assert desktop_notify("t", "b", "linux", run=_fake_run(calls), which=lambda n: "/usr/bin/notify-send")
+    assert calls[0][0] == ["notify-send", "--app-name=Elakku", "t", "b"]
+    assert desktop_notify("t", "b", "windows", run=_fake_run([], code=1)) is False  # no desktop session
+
+    def broken(*a, **kw):
+        raise OSError("powershell not found")
+    assert desktop_notify("t", "b", "windows", run=broken) is False
+
+
+def test_the_check_for_real_machines_is_in_the_runs_anywhere_workflow():
+    flow = (Path(__file__).parent.parent / ".github/workflows/anywhere.yml").read_text()
+    assert "scripts/check_autostart.py" in flow and "Opens by itself at sign-in" in flow

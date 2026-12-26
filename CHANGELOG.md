@@ -3,6 +3,14 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.5.1 (26 December 2026)
+
+- **Desktop notifications on Windows and macOS.** When the daily search finds new jobs, Windows shows a notification
+  (bottom right) and macOS one in Notification Centre, as Linux already did. Before, only Linux showed one, although
+  Job search said you'd get one.
+- The "Runs anywhere" checks on real Windows and Linux machines now also turn "open by itself when I sign in" on and
+  off, and check that the double-click Elakku starts its own daily search.
+
 ## 1.5.0 (26 December 2026)
 
 - **The daily search works on Windows.** Before, "Turn the daily search on" needed a Linux scheduler, so on Windows
