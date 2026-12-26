@@ -118,6 +118,8 @@ async def lifespan(app):
     async def hourly():  # employers' replies within the hour while the server is awake (app/hosted/jobs.py)
         await asyncio.sleep(REPLIES_FIRST)
         while True:
+            if searches_here() and start_search():  # this copy starts the daily search itself (each account once a day)
+                log.info("Daily search started here (this copy searches by itself until %s)", search_here_until())
             if not SEARCH["running"] and not sync.paused():  # the daily search reads the mail itself
                 try:
                     await asyncio.to_thread(jobs.replies_all)
@@ -1273,14 +1275,47 @@ def _cron_allowed(request: Request) -> None:
     raise HTTPException(403)
 
 
+def start_search() -> bool:
+    """Everyone's daily search in the background, unless one is running. Each account searches at most once a day
+    (`discover --if-due`), so asking again is harmless. True when it started."""
+    with _search_lock:
+        if SEARCH["running"]:
+            return False
+        SEARCH.update(running=True, started=time.strftime("%Y-%m-%d %H:%M:%S"), finished="")
+        threading.Thread(target=_search_everyone, name="daily-search", daemon=True).start()
+        return True
+
+
+SEARCH_HERE_FILE = HOSTED_ROOT.parent / "search-here-until.txt"  # the laptop copy: ~/elakku-online-here/
+
+
+def search_here_until():
+    """The last day this copy starts the daily search by itself, or None (then something outside starts it: GitHub's
+    daily run). ELAKKU_SEARCH_HERE_UNTIL or search-here-until.txt next to the data, holding a date like 2027-01-01.
+    For the laptop copy while GitHub can't run the search (the owner's choice, 26 Dec 2026, decision 104)."""
+    from datetime import date
+    text = (os.environ.get("ELAKKU_SEARCH_HERE_UNTIL") or
+            (SEARCH_HERE_FILE.read_text().strip() if SEARCH_HERE_FILE.exists() else "")).strip()
+    try:
+        return date.fromisoformat(text[:10]) if text else None
+    except ValueError:
+        log.warning("Ignoring the search-here date %r: write a date like 2027-01-01", text[:40])
+        return None
+
+
+def searches_here(today=None) -> bool:
+    """Whether this copy starts the daily search now: the date isn't past, and it holds the data (not paused for
+    GitHub's run, and nobody else took over, e.g. the website is back)."""
+    from datetime import date
+    until = search_here_until()
+    return bool(until and (today or date.today()) <= until and not sync.paused() and not sync.blocked())
+
+
 @app.post("/cron/daily")
 def cron_daily(request: Request):
     """Start everyone's daily search in the background (each account at most once a day, as on the laptop)."""
     _cron_allowed(request)
-    with _search_lock:
-        if not SEARCH["running"]:
-            SEARCH.update(running=True, started=time.strftime("%Y-%m-%d %H:%M:%S"), finished="")
-            threading.Thread(target=_search_everyone, name="daily-search", daemon=True).start()
+    start_search()
     return SEARCH
 
 

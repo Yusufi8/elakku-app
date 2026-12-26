@@ -225,3 +225,48 @@ def test_the_heavy_checks_run_by_themselves_only_on_the_public_repository():
     assert anywhere.count(hand) == 3  # smoke, launcher, one-line install
     android = (ROOT / ".github/workflows/android.yml").read_text()
     assert hand in android.split("\n  build:\n", 1)[1].split("\n", 1)[0]
+
+
+# --- the laptop copy searches by itself until 1 January (the owner's yes, 26 Dec) ------------------------------------
+
+@pytest.fixture
+def gw(tmp_path, monkeypatch):
+    from app.hosted import gateway, sync
+    monkeypatch.setattr(gateway, "SEARCH_HERE_FILE", tmp_path / "search-here-until.txt")
+    monkeypatch.delenv("ELAKKU_SEARCH_HERE_UNTIL", raising=False)
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": "", "saved": ""})
+    return gateway
+
+
+def test_the_search_here_date_comes_from_a_file_or_the_environment(gw, monkeypatch):
+    from datetime import date
+    assert gw.search_here_until() is None and not gw.searches_here()  # by default GitHub's daily run starts it
+    gw.SEARCH_HERE_FILE.write_text("2027-01-01\n")
+    assert gw.search_here_until() == date(2027, 1, 1)
+    assert gw.searches_here(today=date(2026, 12, 26)) and gw.searches_here(today=date(2027, 1, 1))
+    assert not gw.searches_here(today=date(2027, 1, 2))  # stops by itself
+    monkeypatch.setenv("ELAKKU_SEARCH_HERE_UNTIL", "2026-12-30")
+    assert gw.search_here_until() == date(2026, 12, 30)
+    monkeypatch.setenv("ELAKKU_SEARCH_HERE_UNTIL", "soon")
+    assert gw.search_here_until() is None
+
+
+def test_it_never_searches_while_paused_for_github_or_after_someone_took_over(gw):
+    from datetime import date
+    from app.hosted import sync
+    gw.SEARCH_HERE_FILE.write_text("2027-01-01")
+    day = date(2026, 12, 27)
+    assert gw.searches_here(today=day)
+    sync._state.update(handed_over=1.0, blocked="github")
+    assert not gw.searches_here(today=day)
+    sync._state.pop("handed_over")
+    sync._state["blocked"] = sync.MAIN  # the website is back: it searches there
+    assert not gw.searches_here(today=day)
+
+
+def test_one_search_at_a_time(gw, monkeypatch):
+    started = []
+    monkeypatch.setattr(gw.threading, "Thread", lambda target, name, daemon: SimpleNamespace(start=lambda: started.append(name)))
+    monkeypatch.setitem(gw.SEARCH, "running", False)
+    assert gw.start_search() is True and gw.SEARCH["running"]
+    assert gw.start_search() is False and started == ["daily-search"]
