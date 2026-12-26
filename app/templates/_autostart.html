@@ -1,0 +1,8 @@
+{# Open the double-click Elakku by itself at sign-in (app/autostart.py); shown only on this computer. #}
+<form method="post" action="/autostart" class="autostart">
+  <input type="hidden" name="back" value="{{ autostart_back|default('/discovery') }}">
+  <p class="small muted">Opens by itself when you sign in to this computer: <b>{{ 'yes' if autostart.on else 'no' }}</b>.
+    {% if not autostart.on %}{{ autostart_why|default('') }}{% endif %}</p>
+  {% if autostart.on %}<button name="action" value="off" class="secondary">Stop opening by itself</button>
+  {% else %}<button name="action" value="on" class="secondary">Open {{ app_name }} by itself when I sign in</button>{% endif %}
+</form>

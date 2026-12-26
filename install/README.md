@@ -79,6 +79,10 @@ Close the Elakku window, or click in it and press **Ctrl+C**. Your work is saved
 
 Elakku only works while its window is open. Leave it open (you can minimise it) while you use Elakku.
 
+**Open it by itself.** Job search → **Open Elakku by itself when I sign in** starts Elakku quietly (no browser window)
+each time you sign in to the computer; on Windows its window waits minimised in the taskbar. Then the daily job
+search runs without you opening Elakku first. The button below it, **Stop opening by itself**, undoes it.
+
 ## Where your data is
 
 Everything you add or make goes into a folder called **Elakku** in your home folder:

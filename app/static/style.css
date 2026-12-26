@@ -837,3 +837,7 @@ main:focus { outline: none; }
 .qr-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .wizard-nav { justify-content: space-between; align-items: center; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Open the double-click Elakku by itself at sign-in (Sprint 14, _autostart.html) */
+.autostart { margin-top: 12px; }
+.autostart p { margin: 0 0 6px; }

@@ -144,6 +144,7 @@ def startup() -> None:
     discord_bot.start()  # Discord too, when its bot is connected (app/discord_bot.py)
     worker.start()  # fills forms for the online Elakku while this laptop is on (app/worker.py)
     worker.watch()  # a connection request waiting for your Connect online
+    start_daily_loop()  # the daily search where there is no crontab (Windows) or for the double-click Elakku
     log.info("Elakku started")
 
 
@@ -776,7 +777,7 @@ def job_followup(job_id: int, next_in_days: int = Form(7), note: str = Form(""),
 def connections_page(request: Request, msg: str = "", error: str = "", db: Session = Depends(get_db)):
     from .connectors import gmail, secrets
     from .connectors.mailparse import PLATFORMS
-    claude_config = json.dumps({"mcpServers": {"elakku": {"command": str(ROOT / ".venv" / "bin" / "python"),
+    claude_config = json.dumps({"mcpServers": {"elakku": {"command": str(ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")),
                                                            "args": ["-m", "app.mcp_server"],
                                                            "env": {"PYTHONPATH": str(ROOT)}}}}, indent=2)
     from . import ai as ai_mod, telegram
@@ -793,7 +794,8 @@ def connections_page(request: Request, msg: str = "", error: str = "", db: Sessi
                 platforms=list(PLATFORMS), storage=secrets.backend_name(), events=gmail.recent(db),
                 msg=msg, error=error, schedule=schedule_status(), online_worker=_worker_state(),
                 online_url=_online_url(), telegram_online=bool(telegram.load().get("online")), prefs=settings.load(),
-                relay=_relay_state(), discord=_discord_state())
+                relay=_relay_state(), discord=_discord_state(), autostart=_autostart_state(request),
+                forms_cmd="py start.py forms" if os.name == "nt" else "python3 start.py forms")
 
 
 def _discord_state() -> dict:
@@ -1818,7 +1820,30 @@ def discovery_page(request: Request, msg: str = "", error: str = "", db: Session
     on = [names[k] for k, v in cfg["sources"].items() if v.get("enabled") and k in names and (k != "jooble" or has_jooble)]
     return page(request, "discovery.html", runs=runs, running=is_running(), msg=msg, error=error, jooble_key=has_jooble,
                 config=json.dumps(cfg, indent=2), schedule=schedule_status(), watchlist=_watchlist_rows(),
+                schedule_in_app=daily_in_app(), autostart=_autostart_state(request),
                 odoo=is_odoo(load_profile()), max_years=cfg["max_years_asked"], sources_on=", ".join(on[:-1]) + (" and " + on[-1] if len(on) > 1 else "".join(on)))
+
+
+def _autostart_state(request: Request) -> dict:
+    """Whether to offer "open by itself when you sign in" (the double-click Elakku, opened on this computer)."""
+    if HOSTED or not MINE or not auth.is_local(request):
+        return {"offer": False, "on": False}
+    from . import autostart
+    return {"offer": True, "on": autostart.enabled()}
+
+
+@app.post("/autostart")
+def autostart_switch(request: Request, action: str = Form(...), back: str = Form("/discovery")):
+    """Open the double-click Elakku by itself, quietly, when you sign in to this computer (app/autostart.py)."""
+    if not _autostart_state(request)["offer"] or action not in ("on", "off"):
+        raise HTTPException(404)
+    from . import autostart
+    path, _, part = auth.safe_next(back).partition("#")  # the message goes before the #section
+    try:
+        said = "msg=" + quote(autostart.switch(action == "on"))
+    except OSError as e:
+        said = "error=" + quote(f"Couldn't change it: {e}")
+    return RedirectResponse(f"{path}?{said}" + (f"#{part}" if part else ""), status_code=303)
 
 
 def _watchlist_rows() -> list[dict]:
@@ -2142,6 +2167,13 @@ def discovery_schedule(action: str = Form(...), back: str = Form("/discovery")):
     """Turn the daily automatic search on or off on this computer (schedule.sh, your crontab). Laptop only."""
     if HOSTED or action not in ("install", "remove"):
         raise HTTPException(404)
+    if daily_in_app():  # no crontab here, or the double-click Elakku: Elakku starts the search itself while it's open
+        settings.save(daily_in_app=int(action == "install"))
+        _clear_old_cron_line()
+        start_daily_loop()
+        msg = ("The daily search is on: Elakku starts it each morning while it's open (from 08:00, or as soon as it's "
+               "open after that)." if action == "install" else "The daily search is off.")
+        return RedirectResponse(auth.safe_next(back) + "?msg=" + quote(msg), status_code=303)
     try:
         out = subprocess.run([str(ROOT / "schedule.sh"), action], capture_output=True, text=True, timeout=20)
         msg = (out.stdout or out.stderr).strip().splitlines()[-1] if (out.stdout or out.stderr) else "Done."
@@ -2191,8 +2223,77 @@ def discovery_config(text: str = Form(...)):
 _SCHEDULE = {"at": 0.0, "status": ""}
 
 
+MINE = os.environ.get("ELAKKU_MINE") == "1"  # started by `python start.py mine` (the double-click Elakku)
+DAILY_EVERY = 30 * 60  # seconds between the in-app loop's checks; app.discover --if-due decides whether to search
+
+
+def daily_in_app() -> bool:
+    """Whether the daily search is started by Elakku itself while it's open, instead of the crontab: on a computer
+    without one (Windows), and for the double-click Elakku, whose data folder the crontab line doesn't know."""
+    import shutil
+    return not HOSTED and (MINE or os.name == "nt" or shutil.which("crontab") is None)
+
+
+def run_daily_here(run=subprocess.run) -> int | None:
+    """What the crontab line runs, once: `app.discover --if-due` with this Elakku's own settings (its data folder
+    included), its output added to logs/discovery-cron.log. None when it's off, or this laptop helps the online
+    Elakku (the search runs there)."""
+    from . import worker
+    from .config import LOG_DIR
+    import sys
+    if not (daily_in_app() and settings.load()["daily_in_app"]) or worker.helper_only():
+        return None
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    with open(LOG_DIR / "discovery-cron.log", "a", encoding="utf-8") as out:
+        try:
+            return run([sys.executable, "-m", "app.discover", "--if-due"], cwd=ROOT, env=dict(os.environ),
+                       stdout=out, stderr=subprocess.STDOUT, timeout=3 * 3600).returncode
+        except (OSError, subprocess.SubprocessError) as e:
+            out.write(f"{datetime.now():%Y-%m-%d %H:%M} The daily search didn't start: {e}\n")
+            return None
+
+
+_DAILY = {"started": False}
+
+
+def start_daily_loop() -> None:
+    """Checks every half hour while Elakku is open (the first 2 minutes after it starts); one search at a time,
+    since each check waits for its run. Not online, and not in tests (ELAKKU_DAILY_LOOP=0)."""
+    import threading
+    if _DAILY["started"] or HOSTED or os.environ.get("ELAKKU_DAILY_LOOP") == "0" or not daily_in_app():
+        return
+    _DAILY["started"] = True
+
+    def loop():
+        time.sleep(120)
+        while True:
+            try:
+                run_daily_here()
+            except Exception as e:  # never stops the loop
+                log.warning("Daily search check: %s", e)
+            time.sleep(DAILY_EVERY)
+    threading.Thread(target=loop, daemon=True, name="elakku-daily").start()
+
+
+def _clear_old_cron_line(run=subprocess.run) -> None:
+    """The double-click Elakku once used the crontab too, but its line searched the program folder, not your data
+    folder. Removed when you switch the daily search here, if the program folder has no profile of its own (nobody
+    uses that folder's data); only Elakku's own marked line is touched (schedule.sh remove)."""
+    if not MINE or os.name == "nt" or (ROOT / "data" / "master_profile.json").exists():
+        return
+    try:
+        out = run([str(ROOT / "schedule.sh"), "status"], capture_output=True, text=True, timeout=20).stdout
+        if "elakku-discovery" in out or "jobpilot-discovery" in out:
+            run([str(ROOT / "schedule.sh"), "remove"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def schedule_status() -> str:
-    """Whether the daily search is in this computer's crontab; asked at most once a minute (Today asks on every load)."""
+    """Whether the daily search is in this computer's crontab; asked at most once a minute (Today asks on every load).
+    Where Elakku starts it itself (daily_in_app), whether that is switched on."""
+    if daily_in_app():
+        return "installed" if settings.load()["daily_in_app"] else "not installed"
     if _SCHEDULE["status"] and time.monotonic() - _SCHEDULE["at"] < 60:
         return _SCHEDULE["status"]
     try:

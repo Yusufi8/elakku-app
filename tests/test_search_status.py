@@ -37,6 +37,7 @@ def test_today_says_the_search_is_off(client, monkeypatch):  # noqa: F811
 def test_switching_the_schedule_runs_schedule_sh(client, monkeypatch):  # noqa: F811
     c, _ = client
     calls = []
+    monkeypatch.setattr(main, "daily_in_app", lambda: False)  # a computer with a crontab (Sprint 14: else in-app)
 
     def fake_run(args, **kw):
         calls.append(args)

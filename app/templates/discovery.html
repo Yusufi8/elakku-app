@@ -14,12 +14,14 @@
     checks the links and adds the best 20. Takes a few minutes.</p>
   <form method="post" action="/discovery/run"><button {{ 'disabled' if running }}>{{ 'Search running…' if running else 'Search now' }}</button></form>
   {% if hosted %}<p class="small muted">A search runs for you automatically every morning.</p>{% else %}
-  <p class="small muted">Daily automatic search (from 08:00, or as soon as the laptop is on after that): <b>{{ schedule }}</b>.
+  <p class="small muted">Daily automatic search (from 08:00, or as soon as {{ app_name + ' is open' if schedule_in_app else 'the laptop is on' }} after that): <b>{{ ('on' if schedule == 'installed' else 'off') if schedule_in_app else schedule }}</b>.
     {% if schedule != 'installed' %}Turn it on here, unless you now use {{ app_name }} on another computer (then it runs there).{% else %}
-    You get a desktop notification when it finds new jobs.{% endif %}</p>
+    You get a desktop notification when it finds new jobs.{% endif %}
+    {% if schedule_in_app %}{{ app_name }} starts it itself, so it runs while {{ app_name }} is open.{% endif %}</p>
   <form method="post" action="/discovery/schedule" class="inline"><input type="hidden" name="back" value="/discovery">
     {% if schedule == 'installed' %}<input type="hidden" name="action" value="remove"><button class="secondary">Turn the daily search off</button>
-    {% else %}<input type="hidden" name="action" value="install"><button class="secondary">Turn the daily search on</button>{% endif %}</form>{% endif %}
+    {% else %}<input type="hidden" name="action" value="install"><button class="secondary">Turn the daily search on</button>{% endif %}</form>
+  {% if autostart.offer %}{% set autostart_why = 'Then the daily search doesn’t wait for you to open it.' %}{% include "_autostart.html" %}{% endif %}{% endif %}
 </div>
 <div class="panel">
   <h2 style="margin-top:0">Paste a job-alert email</h2>

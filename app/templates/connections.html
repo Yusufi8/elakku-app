@@ -319,7 +319,8 @@
       {% if online_worker.copied %}<dt>Jobs copied</dt><dd>{{ online_worker.copied.replace('T', ' ') }}</dd>{% endif %}
       {% if telegram_online %}<dt>Telegram</dt><dd>answered by the online Elakku</dd>{% endif %}</dl>
     {% if not online_worker.browser %}<p class="small warn">The background browser isn't installed, so this laptop can't fill
-      forms yet: run <code>./setup.sh</code> once.</p>{% endif %}
+      forms yet: in the {{ app_name }} folder, run <code>{{ forms_cmd }}</code> once, then restart {{ app_name }}.</p>{% endif %}
+    {% if autostart.offer %}{% set autostart_back = '/connections#online' %}{% set autostart_why = 'Then the online ' + app_name + '’s forms and AI reads don’t wait for you to open it here.' %}{% include "_autostart.html" %}{% endif %}
     <form method="post" action="/connections/online/copy" class="panel" style="margin:10px 0"
           onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Copying… (a minute or two)'">
       <p class="small"><b>Use the online Elakku as your only list.</b> Copies this laptop's jobs, CVs and saved answers there. Jobs

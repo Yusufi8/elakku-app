@@ -3,6 +3,20 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.5.0 (26 December 2026)
+
+- **The daily search works on Windows.** Before, "Turn the daily search on" needed a Linux scheduler, so on Windows
+  nothing searched unless you pressed Search now. Now Elakku starts the daily search itself while it's open: once a
+  day from 08:00 (or as soon as it's open after that), plus the afternoon quick look, with the same rules as before.
+- **The double-click Elakku searches your own data** on macOS and Linux too. Its daily search used to run in the
+  program folder instead of the Elakku folder in your home folder, so it found nothing for you. It now runs inside
+  Elakku as on Windows; an old schedule line from it is removed when you switch the daily search on or off.
+- **Elakku can open by itself when you sign in**, quietly, with no browser window: Job search → **Open Elakku by
+  itself when I sign in**, or `python start.py mine autostart on` (`off` stops it). On Windows it sits minimised in
+  the taskbar. Useful when your laptop fills forms for your online Elakku (Connections → Online has the same button).
+- Connections names the right command for the forms browser on each computer (`py start.py forms` on Windows), and
+  the Claude Desktop setting points at the right Python on Windows.
+
 ## 1.4.0 (26 December 2026)
 
 - **WhatsApp reads your CV.** Send your CV to Elakku's WhatsApp as a PDF or Word file and it becomes a profile draft

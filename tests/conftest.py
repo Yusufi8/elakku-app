@@ -8,6 +8,8 @@ _TMP = tempfile.mkdtemp(prefix="jp-tests-")
 for name in ("DATA_DIR", "OUTPUT_DIR", "LOG_DIR"):
     os.environ[f"ELAKKU_{name}"] = os.path.join(_TMP, name.split("_")[0].lower())
 os.environ.pop("ELAKKU_DATABASE_URL", None)
+os.environ["ELAKKU_DAILY_LOOP"] = "0"  # the in-app daily search (app/main.py) never starts a real search in tests
+os.environ.pop("ELAKKU_MINE", None)
 os.environ.pop("ELAKKU_HOSTED", None)
 # Your own .env (e.g. a Tailscale address in ELAKKU_PUBLIC_URL) must not leak into the tests. An empty value set
 # here wins, because .env values only fill settings that aren't set yet.

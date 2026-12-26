@@ -590,6 +590,12 @@ stops after 3 failed attempts in a day. Each run backs up the database first,
 logs to `logs/discovery-cron.log`, and shows a desktop notification when it
 finds new jobs. The start hour is `schedule_from_hour` in the search settings.
 
+On Windows (no cron), and in the double-click Elakku (`python start.py mine`, whose data is in the Elakku folder
+of your home folder), the same button switches on a daily search that Elakku starts itself while it's open, with the
+same rules and log. **Open Elakku by itself when I sign in** (just below it), or `python start.py mine autostart on`,
+opens it quietly at each sign-in: a Startup-folder file on Windows, a LaunchAgent on macOS, a systemd user service
+on Linux.
+
 Run it by hand any time:
 
 ```bash

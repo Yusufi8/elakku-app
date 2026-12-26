@@ -145,7 +145,8 @@ works without it: you can always edit the CV directly.
   emails and application replies (read-only, with a Google app password that
   you create; Elakku never sends email).
 - **Job search → Turn on the daily search** looks for new jobs once a day while
-  your computer is on. Add companies you'd like to work for to the **company
+  your computer is on (on Windows, and in the double-click Elakku, while Elakku is
+  open: **Open Elakku by itself when I sign in**, just below, takes care of that). Add companies you'd like to work for to the **company
   watchlist** there (paste their careers-page links) to get their jobs directly.
 
 Both are optional. You can add jobs by pasting a job description on **Add a

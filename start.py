@@ -4,6 +4,9 @@
                                            your browser at http://127.0.0.1:8000 (or the next free port) on the
                                            welcome page; your data stays in the Elakku folder of your home folder
                                            (the double-click launchers in install/ use this)
+    python start.py mine autostart [on|off]
+                                           open that Elakku by itself, quietly, whenever you sign in to this computer
+                                           (or stop that), so its daily search and the online Elakku's forms don't wait
     python start.py                        your online Elakku, from its Hugging Face copy, at http://127.0.0.1:8090
     python start.py reset-password [EMAIL] while it runs (in a second terminal): a one-time link to set a new password
     python start.py take                   start even while GitHub's daily run is writing the data
@@ -120,7 +123,7 @@ def mine_env(home: Path, port: int, base: dict | None = None) -> dict:
         env.pop("JOBPILOT_" + name[len("ELAKKU_"):], None)  # the old names would bring them back
     env.update({"ELAKKU_DATA_DIR": str(home / "data"), "ELAKKU_OUTPUT_DIR": str(home / "output"),
                 "ELAKKU_LOG_DIR": str(home / "logs"), "ELAKKU_PORT": str(port), "PYTHONUTF8": "1",
-                "PYTHONUNBUFFERED": "1"})
+                "PYTHONUNBUFFERED": "1", "ELAKKU_MINE": "1"})  # ELAKKU_MINE: its daily search runs inside it (app/main.py)
     env.setdefault("PYTHONWARNINGS", "ignore::DeprecationWarning")  # notes for developers, not for this window
     return env
 
@@ -316,6 +319,9 @@ def main(argv: list[str]) -> int:
     if what == "update":
         subprocess.call(["git", "pull", "--ff-only"], cwd=HERE)
         what, argv = "start", argv[1:]
+    if what == "mine" and argv[1:2] == ["autostart"]:  # open by itself at sign-in (app/autostart.py)
+        _install()
+        return _run([str(PY), "-m", "app.autostart", *argv[2:3]])
     if what == "mine":
         if install_needed():
             print("Getting Elakku ready the first time: about 3 minutes (it downloads about 200 MB). Later starts take "
