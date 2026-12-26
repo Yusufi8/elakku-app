@@ -218,9 +218,14 @@ def handover_done(r=None) -> None:
         r.put({}, [HANDOVER])
 
 
-def took_back() -> bool:
-    """Whether a laptop copy that stepped aside is starting again without newer data (the search saved nothing)."""
-    return bool(_state.get("handed_over")) and time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60
+def took_back() -> str:
+    """Why a laptop copy that stepped aside starts again without newer data: "nothing new" (the search finished and
+    had nothing to save), "timeout" (nothing came within FOLLOW_AFTER_HANDOVER minutes), or "" (it follows newer data)."""
+    if not _state.get("handed_over"):
+        return ""
+    if _state.get("follow") in ("nothing new", "timeout"):
+        return _state["follow"]
+    return "timeout" if time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60 else ""
 
 
 def paused() -> bool:
@@ -374,8 +379,17 @@ def can_follow() -> bool:
         r = remote()
         if held_by_other(r):
             return False
-        if _state.get("handed_over"):  # stepped aside for GitHub's search: wait for its result (or give up after an hour)
-            return bool(newer_than_ours(r)) or time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60
+        if _state.get("handed_over"):  # stepped aside for GitHub's search: wait for its result
+            if newer_than_ours(r):
+                _state["follow"] = "newer"
+            elif HANDOVER not in r.names():
+                # It finished (lease freed, request withdrawn) and saved nothing new: start again with this data now.
+                # (26 Dec: GitHub's search had nothing new to save, and the laptop copy waited the full hour.)
+                _state["follow"] = "nothing new"
+            elif time.time() - _state["handed_over"] > FOLLOW_AFTER_HANDOVER * 60:
+                _state["follow"] = "timeout"  # its request is still there but nothing came: take the data back
+            else:
+                return False
         return True
     except Exception:
         return False

@@ -1,8 +1,9 @@
 """The Android app (android/, built on GitHub): a Trusted Web Activity that opens your own Elakku's address.
 
 Chrome opens it full screen (no address bar) only when the site vouches for the app: /.well-known/assetlinks.json
-names the app's package and the SHA-256 fingerprint of the key that signed it. Builds signed with a throwaway key
-still work, with a thin address bar. ELAKKU_ANDROID_FINGERPRINTS (comma-separated) adds your own build's key.
+names the app's package and the SHA-256 fingerprint of the key that signed it. Every Elakku vouches for the official
+releases' key (OFFICIAL); ELAKKU_ANDROID_FINGERPRINTS (comma-separated) adds the key of a copy you build yourself.
+Builds signed with any other key still work, with a thin address bar.
 """
 import os
 import re
@@ -11,7 +12,9 @@ from urllib.parse import quote
 from .config import PROJECT_URL
 
 PACKAGE = "app.elakku.android"
-OFFICIAL: list[str] = []  # the public release key's fingerprint, once there is a stable one (needs the owner)
+# The official releases' signing key (made 26 Dec 2026, decision 96; kept by the owner and as GitHub secrets). Public:
+# it's in every APK. A new key here means everyone uninstalls the app once.
+OFFICIAL: list[str] = ["90:25:A9:2E:87:F9:96:23:98:7E:3A:2D:C2:7D:B1:3E:FC:D0:CF:72:38:BF:24:9B:F9:2B:85:51:B1:2F:EB:C5"]
 APK_NAME = "Elakku-Android.apk"
 FINGERPRINT = re.compile(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}")
 

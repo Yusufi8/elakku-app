@@ -25,11 +25,21 @@ in the address and asks "Use … as your Elakku?" first, so a link from someone 
 To change the address later, press and hold the app's icon and choose **Change address**. (Chrome may add a
 **Site settings** shortcut there too, for the site's permissions and stored data.)
 
-## Why there can be a thin address bar
+## Full screen, and why there can be a thin address bar
 
 Chrome shows the site full screen only when the site vouches for the app. Elakku does this at
 `/.well-known/assetlinks.json`: it lists the app (`app.elakku.android`) and the SHA-256 fingerprint of the key the
-APK was signed with. Elakku takes the fingerprints from the server setting `ELAKKU_ANDROID_FINGERPRINTS`
+APK was signed with.
+
+The official releases (`Elakku-Android.apk` on the Releases page) are all signed with one key, and every Elakku
+already lists its fingerprint (`app/android.py`):
+
+    90:25:A9:2E:87:F9:96:23:98:7E:3A:2D:C2:7D:B1:3E:FC:D0:CF:72:38:BF:24:9B:F9:2B:85:51:B1:2F:EB:C5
+
+So the official app opens full screen on any Elakku with an `https://` address, and each new version installs over
+the old one. (Chrome checks over `https://` only: on a `http://` home-network address the thin bar stays.)
+
+If you build the app with your own key, add its fingerprint with the server setting `ELAKKU_ANDROID_FINGERPRINTS`
 (several are separated by commas), for example:
 
     ELAKKU_ANDROID_FINGERPRINTS=AB:CD:…:EF
@@ -43,7 +53,8 @@ Phones without Chrome (or another browser that supports this) get a simple built
 ## Signing: for whoever builds their own copy
 
 GitHub builds and tests the app (`.github/workflows/android.yml`); each release carries it as
-`Elakku-Android.apk`. Without signing secrets, each build is signed with a throwaway key made for that run. That APK
+`Elakku-Android.apk`. The official repositories sign it with the official key, kept as repository secrets. In a
+copy of the repository without those secrets, each build is signed with a throwaway key made for that run. That APK
 works, but the next one can't be installed over it (uninstall the old one first), and its fingerprint changes every
 time.
 

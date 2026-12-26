@@ -75,7 +75,8 @@ jobs:
         run: gradle -PelakkuVersionName="$VERSION_NAME" -PelakkuVersionCode="$VERSION_CODE" :app:testDebugUnitTest :app:assembleRelease
 
       # With the four ANDROID_* secrets (a stable key, android/README.md), every APK has the same signature: a new
-      # version installs over the old one, and an Elakku that lists the key's fingerprint opens full screen.
+      # version installs over the old one, and an Elakku that lists the key's fingerprint opens full screen. Every
+      # Elakku lists the official releases' key (app/android.py), so their APK needs no server setting.
       # Without them, a throwaway key made here: the APK installs and works, with a thin address bar on top.
       - name: Sign
         env:
@@ -113,6 +114,10 @@ jobs:
           hex=$(grep -m1 "SHA-256 digest" "$RUNNER_TEMP/certs.txt" | awk '{print $NF}')
           [ -n "$hex" ] || { echo "No SHA-256 fingerprint in apksigner's output"; exit 1; }
           fingerprint=$(echo "$hex" | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          if grep -q "\"$fingerprint\"" app/android.py; then official=yes; else official=no; fi
+          if [ "$which" = stable ] && [ "$official" = no ]; then
+            echo "::warning::Signed with a stable key that isn't the official one in app/android.py: Elakku servers need ELAKKU_ANDROID_FINGERPRINTS=$fingerprint for full screen"
+          fi
           {
             echo "### Elakku.apk $VERSION_NAME"
             echo
@@ -130,11 +135,16 @@ jobs:
             echo "$fingerprint"
             echo '```'
             echo
-            echo "For full screen, set this on your Elakku server (Render: Environment), then open the app again:"
-            echo
-            echo '```'
-            echo "ELAKKU_ANDROID_FINGERPRINTS=$fingerprint"
-            echo '```'
+            if [ "$official" = yes ]; then
+              echo "This is the official releases' key: every Elakku vouches for it (app/android.py), so the app opens"
+              echo "full screen with no server setting."
+            else
+              echo "For full screen, set this on your Elakku server (Render: Environment), then open the app again:"
+              echo
+              echo '```'
+              echo "ELAKKU_ANDROID_FINGERPRINTS=$fingerprint"
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           ls -la Elakku.apk
 

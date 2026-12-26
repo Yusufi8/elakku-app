@@ -1,5 +1,7 @@
 """Sprint 12 (docs/plan-2027-01-sprint12.md): fixes found in the logs, the Android app's server side, the phone page
 and the Render button."""
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -51,6 +53,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import ai, android, main, settings  # noqa: E402
 
 PRINT = ":".join(["AB"] * 32)
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -70,11 +73,28 @@ def test_assetlinks_is_empty_until_a_signing_key_is_known(monkeypatch):
     assert stmt["relation"] == ["delegate_permission/common.handle_all_urls"]
 
 
+def test_every_elakku_vouches_for_the_official_app(monkeypatch):
+    """The releases are signed with one stable key, so any Elakku opens the official app full screen, no setting needed."""
+    monkeypatch.delenv("ELAKKU_ANDROID_FINGERPRINTS", raising=False)
+    (official,) = android.OFFICIAL
+    assert android.FINGERPRINT.fullmatch(official)
+    (stmt,) = android.asset_links()
+    assert stmt["target"]["sha256_cert_fingerprints"] == [official]
+    monkeypatch.setenv("ELAKKU_ANDROID_FINGERPRINTS", f"{official.lower()}, {PRINT}")  # your own build's key as well
+    (stmt,) = android.asset_links()
+    assert stmt["target"]["sha256_cert_fingerprints"] == [official, PRINT]
+
+
+def test_the_build_says_whether_it_used_the_official_key():
+    sign = (ROOT / ".github/workflows/android.yml").read_text()
+    assert "app/android.py" in sign and "::warning::" in sign
+
+
 def test_assetlinks_is_public_on_the_app_and_the_server(monkeypatch):
     monkeypatch.setenv("ELAKKU_ANDROID_FINGERPRINTS", PRINT)
     phone = TestClient(main.app, client=("192.168.1.20", 40000))  # another device, not signed in
     r = phone.get("/.well-known/assetlinks.json", headers={"host": "127.0.0.1:8000"})
-    assert r.status_code == 200 and r.json()[0]["target"]["sha256_cert_fingerprints"] == [PRINT]
+    assert r.status_code == 200 and r.json()[0]["target"]["sha256_cert_fingerprints"] == android.OFFICIAL + [PRINT]
     from app.hosted import gateway
     r = TestClient(gateway.app).get("/.well-known/assetlinks.json")
     assert r.status_code == 200 and r.json()[0]["target"]["package_name"] == android.PACKAGE
@@ -97,8 +117,7 @@ def test_the_phone_step_and_connections_offer_the_app_and_your_own_online_copy(w
 def test_render_yaml_suits_a_stranger():
     """The Deploy to Render button reads render.yaml: free plan, the health check, and the secrets asked, not built in."""
     import yaml
-    from pathlib import Path
-    spec = yaml.safe_load((Path(__file__).resolve().parents[1] / "render.yaml").read_text())
+    spec = yaml.safe_load((ROOT / "render.yaml").read_text())
     (svc,) = spec["services"]
     assert svc["plan"] == "free" and svc["healthCheckPath"] == "/healthz"
     env = {e["key"]: e for e in svc["envVars"]}

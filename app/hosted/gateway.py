@@ -287,7 +287,11 @@ def follow_newer() -> bool:
     if os.environ.get("ELAKKU_SYNC_HOLDER") != "laptop" or os.name == "nt":
         return False  # Windows has no exec: the page asks for a restart instead
     import sys
-    if sync.took_back():
+    why = sync.took_back()
+    if why == "nothing new":
+        log.warning("%s's search finished with nothing new to save: this copy starts again with its own data",
+                    sync.blocked())
+    elif why:
         log.warning("%s's search saved nothing within %d minutes: this copy takes the data back and starts again",
                     sync.blocked(), sync.FOLLOW_AFTER_HANDOVER)
     else:
