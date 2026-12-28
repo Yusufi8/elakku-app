@@ -229,9 +229,25 @@ def dashboard(request: Request, msg: str = "", db: Session = Depends(get_db)):
                 no_reply_days=no_reply_days, ref_due=referrals.due([c for j in jobs for c in j.contacts]),
                 email_pending=gmail.pending(db), gmail_on=email_on, gmail=gmail.load_settings(), gmail_imap=gmail.is_connected(),
                 setup=setup, msg=msg, active_jobs=[j for j in jobs if j.status not in ("Rejected", "Not Interested")],
-                search_health=search_health(last_run), source_trouble=source_trouble(db), golive=_golive(db),
+                search_health=search_health(last_run), source_trouble=source_trouble(db), golive=_golive(db), remake=_remake_state(db),
                 apply_list=apply_list(jobs, size=max(5, min(10, prefs["weekly_applications"]))),
                 today_iso=date.today().isoformat(), interviews=_interviews_soon(db, jobs))
+
+
+def _remake_state(db) -> dict:
+    """For Today: waiting CVs your profile no longer backs (approving them would stop), and a remake running now."""
+    from . import remake
+    return {"n": remake.known(db) or 0, "running": remake._RUN["running"], "result": remake._RUN["result"]}
+
+
+@app.post("/cvs/remake")
+def cvs_remake():
+    """Make the waiting CVs your profile no longer backs again from it, in the background (app/remake.py)."""
+    from . import remake
+    started = remake.start()
+    msg = ("Making those CVs again from your profile: a few minutes. Nothing is sent; they come back to you to approve."
+           if started else "They're already being made again.")
+    return RedirectResponse("/?msg=" + quote(msg), status_code=303)
 
 
 def _golive(db) -> dict | None:

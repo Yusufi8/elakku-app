@@ -17,6 +17,18 @@
   </details>
 </div>
 {% endif %}
+{% if remake.running %}
+<div class="notice" role="status"><p>Making the waiting CVs again from your profile… a few minutes. Refresh to see when it's done.</p></div>
+{% elif remake.n %}
+<div class="notice remake" role="status">
+  <p><b>{{ remake.n }} waiting CV{{ 's have' if remake.n != 1 else ' has' }} lines your profile no longer backs.</b> Your profile
+    changed after {{ 'they were' if remake.n != 1 else 'it was' }} made, so approving would stop at those lines.</p>
+  <form method="post" action="/cvs/remake"><button>Make {{ 'them' if remake.n != 1 else 'it' }} again from my profile</button></form>
+  <p class="small muted">A new version of each, tailored to its job as usual. Nothing is sent; they come back to you to approve.</p>
+</div>
+{% elif remake.result and not msg %}
+<div class="notice good" role="status"><p>{{ remake.result }}</p></div>
+{% endif %}
 <div class="page-head">
   <div>
     <h1>{% if new_profile %}Welcome to {{ app_name }}{% else %}Good {{ 'morning' if now_hour < 12 else ('afternoon' if now_hour < 17 else 'evening') }}, {{ profile.name.split()[0] }}{% endif %}</h1>

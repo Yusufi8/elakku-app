@@ -16,6 +16,8 @@
                                                saved back to the storage (run restore first, in its own process)
     python -m app.hosted due [everyone]        after restore: is anyone's search due now? (GitHub's daily run asks
                                                first, so a run with nothing to do ends in a minute)
+    python -m app.hosted remake [EMAIL]        make the waiting CVs a profile no longer backs again from it (after the
+                                               profile changed), for that account or everyone; nothing is sent
 """
 import argparse
 import os
@@ -47,7 +49,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.hosted", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["serve", "start", "save", "invite", "users", "admin", "search", "backup", "scheduler", "import",
-                                                   "restore", "fallback", "handover", "reset-password", "training", "due"])
+                                                   "restore", "fallback", "handover", "reset-password", "training", "due", "remake"])
     parser.add_argument("arg", nargs="?", default="")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
@@ -127,6 +129,10 @@ def main() -> None:
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as f:
                 f.write(f"due={'true' if due else 'false'}\n")
+    elif a.command == "remake":
+        from . import jobs
+        if not jobs.remake_all(a.arg):
+            print(f"No account {a.arg} with a profile here." if a.arg else "No account with a profile here.", flush=True)
     elif a.command == "fallback":
         # GitHub's daily-search workflow runs this only while the server is suspended (.github/workflows/daily.yml), so
         # there is one writer to the storage at a time. A separate process from restore: the server keys it brought

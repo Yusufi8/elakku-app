@@ -3,6 +3,16 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.0 (28 December 2026)
+
+- **CVs follow your profile.** Approving a CV checks that every line is backed by your profile. If you change your
+  profile a lot after CVs were made, those CVs can stop passing that check. Today now says so, with one button:
+  **Make them again from my profile**. Each gets a new version from your current profile, tailored to its job as
+  usual (the old version is kept). Nothing is sent: they come back to you to approve. In Telegram, **/remake** does
+  the same, and /review warns you when it's needed.
+- From a terminal: `python -m app.remake` (or `--check` to only count them); on a server, `python -m app.hosted remake
+  [EMAIL]`.
+
 ## 1.5.2 (28 December 2026)
 
 - **An online Elakku run on your own computer no longer mistakes its own save for another copy taking over.** If a

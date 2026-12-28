@@ -408,7 +408,28 @@ def next_review(db) -> list[dict]:
                    "buttons": (out[-1].get("buttons") or []) + [[("⏭ Next CV", "rv")]]}
     if out and test_line():
         out[-1] = {**out[-1], "text": out[-1]["text"] + "\n" + test_line()}
+    if out and (n := remake_count(db)):
+        out[-1] = {**out[-1], "text": out[-1]["text"] + f"\n⚠️ {n} waiting CV{'s have' if n != 1 else ' has'} lines your "
+                   "profile no longer backs (it changed after they were made): /remake makes them again."}
     return out
+
+
+def remake_count(db) -> int:
+    """Waiting CVs the profile no longer backs (app/remake.py), as Today knows it; 0 while it's being worked out."""
+    from . import remake
+    return remake.known(db) or 0
+
+
+def remake_reply(db) -> list[dict]:
+    """/remake: make the waiting CVs your profile no longer backs again from it, in the background."""
+    from . import remake
+    n = len(remake.unbacked(db))
+    if not n:
+        return [{"text": "✅ Every waiting CV is backed by your profile: nothing to make again. /review"}]
+    if not remake.start():
+        return [{"text": "Already making them again. Send /review in a few minutes."}]
+    return [{"text": f"🔁 Making {n} CV{'s' if n != 1 else ''} again from your profile, each tailored to its job. "
+                     "Nothing is sent. Send /review in about ten minutes."}]
 
 
 def test_line() -> str:
@@ -902,6 +923,8 @@ def handle(update: dict) -> None:
             send(next_review(db))
         elif cmd == "/live":
             send(live(db))
+        elif cmd == "/remake":
+            send(remake_reply(db))
         elif cmd == "/test":
             send(test_on())
         elif cmd == "/setup":
@@ -977,7 +1000,7 @@ HELP = ("👋 <b>Elakku: your job assistant</b>\n\n"
         "<b>Just talk to me:</b>\n• apply to the best 3 Odoo jobs in Chennai\n• find Odoo jobs in Chennai\n• show 2 · apply to it · skip 3\n• what's waiting\n"
         "• how am I doing\n• remember I won't relocate\n• don't show Acme\n• pause for a week\n"
         "• numbers (add figures to your CV lines)\n• practice (interview questions, one at a time)\n\n"
-        "<b>Commands:</b> /review /swipe /board /status /profile /numbers /practice /setup /live\n\n"
+        "<b>Commands:</b> /review /swipe /board /status /profile /numbers /practice /setup /live /remake\n\n"
         "Send me any job link to save it, or your CV (PDF or DOCX) to fill in your profile. "
         "Nothing is ever sent without your tap.")
 

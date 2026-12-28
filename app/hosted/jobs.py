@@ -57,6 +57,21 @@ def any_due(only_admins: bool = True) -> bool:
     return due
 
 
+def remake_all(email: str = "") -> int:
+    """Make the waiting CVs a profile no longer backs again from it (app/remake.py), for one account or everyone,
+    each with its own settings, as its daily search runs. Returns how many accounts it ran for."""
+    ran = 0
+    for user in store.users():
+        if (email and user["email"] != email) or not (home(user["id"]) / "data" / "master_profile.json").exists():
+            continue
+        r = subprocess.run([sys.executable, "-m", "app.remake"], cwd=ROOT, env=env_for(user["id"]),
+                           capture_output=True, text=True, timeout=90 * 60)
+        lines = [line for line in r.stdout.splitlines() if line.strip()] or [r.stderr.strip()[-300:]]
+        say(f"Remake for #{user['id']}: " + " ".join(lines[-2:]))
+        ran += 1
+    return ran
+
+
 KEY_LINE = re.compile(r"Search #\d+ |Morning queue|Translated \d+|Closed since")
 FAILED_SOURCE = re.compile(r"^\s*(\w+): FAILED \((.*)\)$")
 

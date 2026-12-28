@@ -255,7 +255,8 @@ def review(db: Session, v: CVVersion, approve: bool, note: str = "") -> None:
         profile = load_profile()
         problems = check_cv(json.loads(v.doc_json), profile)["problems"]
         if problems:
-            raise ValueError(f"{problems} line(s) on this CV aren't backed by your profile. Fix them in the editor, "
+            raise ValueError(f"{problems} line(s) on this CV aren't backed by your profile. Make it again from your profile "
+                             "(Today → Make them again, or /remake in Telegram), fix them in the editor, "
                              "or add the fact to your profile if it's true, then approve.")
         refresh_letter(v, profile)
         letter_problems = check_letter(json.loads(v.package_json).get("cover_letter", ""), profile, v.job)
