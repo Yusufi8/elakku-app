@@ -7,6 +7,7 @@ replaced), then tailored to its job by the AI as the morning queue does. Nothing
 
     python -m app.remake            remake the waiting CVs your profile no longer backs
     python -m app.remake --check    only say how many there are
+    python -m app.remake --tailor   only let the AI tailor the waiting CVs that aren't tailored yet
 
 Today shows a notice with a button and Telegram has /remake. The check takes a few seconds for a few dozen CVs, so
 pages use the answer worked out in the background once per profile and set of waiting CVs (`known`)."""
@@ -84,7 +85,6 @@ def _work_out(key: tuple, profile: dict) -> None:
 def remake(db, versions: list | None = None, tailor: bool = True) -> dict:
     """Make each CV again from the current profile, then let the AI tailor them (as many rounds as the morning
     queue needs). Returns counts: made, failed, tailored, and how many waiting CVs are still unbacked."""
-    from . import morning
     from .packages import generate_package
     versions = unbacked(db) if versions is None else versions
     made = failed = 0
@@ -95,16 +95,27 @@ def remake(db, versions: list | None = None, tailor: bool = True) -> dict:
         except Exception as e:  # one that fails stays as it was, on its own page
             log.warning("Remaking the CV for job %s failed: %s", v.job_id, e)
             failed += 1
-    tailored = 0
-    if tailor and made:
-        for _ in range(6):  # the morning tailoring takes a deck's worth at a time
-            done = morning.tailor(db)
-            if not done:
-                break
-            tailored += sum(1 for t in done if t.get("changed"))
+    # The session keeps what it loaded (expire_on_commit=False), so each job still listed its replaced version first:
+    # the tailoring then found nothing waiting (28 Dec, the first real run). Read the jobs again.
+    db.expire_all()
+    tailored = tailor_all(db) if tailor and made else 0
     still = len(unbacked(db))
     _MEMO["key"] = None  # pages work it out again
     return {"made": made, "failed": failed, "tailored": tailored, "still": still}
+
+
+def tailor_all(db) -> int:
+    """The AI tailors the waiting CVs not tailored yet, a deck's worth per round as the morning queue does, until none
+    is left. Returns how many it changed."""
+    from . import morning
+    tailored = 0
+    for _ in range(10):
+        done = morning.tailor(db)
+        if not done:
+            break
+        tailored += sum(1 for t in done if t.get("changed"))
+        db.expire_all()
+    return tailored
 
 
 def say(r: dict) -> str:
@@ -143,6 +154,9 @@ def main(argv: list[str]) -> int:
     init_db()
     db = SessionLocal()
     try:
+        if "--tailor" in argv:  # only the tailoring, e.g. after a remake made without it
+            print(f"The AI tailored {tailor_all(db)} waiting CV(s) to their jobs.")
+            return 0
         found = unbacked(db)
         if "--check" in argv:
             print(f"{len(found)} waiting CV(s) have lines your profile doesn't back.")

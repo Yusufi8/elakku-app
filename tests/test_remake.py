@@ -51,20 +51,26 @@ def test_remaking_makes_a_new_version_from_the_profile_and_tailors_it(client, mo
     from app import morning, packages
     made = []
 
-    def fresh(db, job):
+    def fresh(db, job):  # as packages.generate_package does: attached through the relationship, no refresh
         made.append(job.id)
-        v = CVVersion(job_id=job.id, version=job.cv_versions[0].version + 1, base_key="developer", status="Awaiting Review",
+        v = CVVersion(job=job, version=job.cv_versions[0].version + 1, base_key="developer", status="Awaiting Review",
                       folder="y", doc_json=json.dumps({"sections": ["current wording"]}), package_json="{}")
         db.add(v)
-        db.commit()
-        db.refresh(job)
         packages.supersede_older(job.cv_versions, v)
         db.commit()
         return v
     monkeypatch.setattr(packages, "generate_package", fresh)
-    rounds = iter([[{"job": 111, "changed": True}, {"job": 112, "changed": True}], []])
-    monkeypatch.setattr(morning, "tailor", lambda db: next(rounds))
+    seen = []
+
+    def tailor(db):  # the morning tailoring: it must see the new versions waiting (28 Dec it saw none)
+        todo = [j.id for j in morning.waiting(db) if j.cv_versions[0].version == 2]
+        seen.append(todo)
+        return [{"job": j, "changed": 3} for j in todo] if len(seen) == 1 else []
+    monkeypatch.setattr(morning, "tailor", tailor)
+    s.close()
+    s = Session(expire_on_commit=False)  # as the app's own sessions are (app/db.py)
     r = remake.remake(s)
+    assert sorted(seen[0]) == [111, 112]
     assert sorted(made) == [111, 112] and r == {"made": 2, "failed": 0, "tailored": 2, "still": 0}
     old = s.query(CVVersion).filter_by(job_id=111, version=1).one()
     assert old.status == "Superseded"  # kept, marked replaced
@@ -150,3 +156,14 @@ def test_the_server_command_runs_it_in_each_accounts_own_settings(monkeypatch, t
     assert jobs.remake_all("asha@example.test") == 1 and ran == [("app.remake", "1")]
     assert said[0].startswith("Remake for #1: Making 2 CV(s)") and "can be approved now" in said[0]
     assert jobs.remake_all() == 2
+
+
+def test_tailor_only(client, monkeypatch, capsys):  # noqa: F811
+    from app import morning
+    rounds = iter([[{"job": 1, "changed": 2}, {"job": 2, "changed": 0}], [{"job": 3, "changed": 1}], []])
+    monkeypatch.setattr(morning, "tailor", lambda db: next(rounds))
+    _, Session = client
+    monkeypatch.setattr(remake, "SessionLocal", Session)
+    monkeypatch.setattr("app.db.init_db", lambda: None)
+    assert remake.main(["--tailor"]) == 0
+    assert "The AI tailored 2 waiting CV(s)" in capsys.readouterr().out

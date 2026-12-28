@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.1 (28 December 2026)
+
+- **Remade CVs are tailored to their jobs again.** In 1.6.0, "Make them again from my profile" made the new CVs but
+  skipped the AI tailoring step (they waited for the next morning's queue). Now it tailors them straight away.
+  `python -m app.remake --tailor` tailors any waiting CV that isn't tailored yet.
+
 ## 1.6.0 (28 December 2026)
 
 - **CVs follow your profile.** Approving a CV checks that every line is backed by your profile. If you change your
