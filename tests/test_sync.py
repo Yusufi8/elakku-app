@@ -501,3 +501,33 @@ def test_a_copy_that_slept_past_its_lease_never_saves_over_newer_work(server, mo
     monkeypatch.setattr(sync, "HOLDER", sync.MAIN)
     assert sync.newer_than_ours(sync.remote()) == ""  # the main server never waits
     wipe(root)
+
+
+def test_the_takeover_check_never_mistakes_this_copys_own_save_in_progress(server, monkeypatch):
+    """28 Dec: the laptop copy's check ran while its own new snapshot was uploading (already listed in the storage,
+    not yet noted as its own), took it for another copy's newer data, stopped saving and restarted itself. The check
+    now waits its turn: while a save runs it doesn't look, and after the save the snapshot is this copy's own."""
+    root, _ = server
+    sync.restore()
+    fill(root)
+    monkeypatch.setattr(sync, "HOLDER", "laptop")
+    assert sync.save()
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "after the search"}')
+    seen = {}
+    real_remote = sync.remote
+
+    class Uploading:  # the storage, with the check from the other thread arriving mid-upload
+        def __init__(self):
+            self.r = real_remote()
+
+        def __getattr__(self, name):
+            return getattr(self.r, name)
+
+        def put(self, send, delete):
+            self.r.put(send, delete)  # the new snapshot is listed from here on...
+            seen["check"] = sync.check_taken_over()  # ...before RESTORED says it's ours
+    monkeypatch.setattr(sync, "remote", Uploading)
+    name = sync.save()
+    assert name and seen["check"] == "" and not sync.blocked()
+    assert sync.RESTORED.read_text() == name and sync.check_taken_over() == ""
+    wipe(root)

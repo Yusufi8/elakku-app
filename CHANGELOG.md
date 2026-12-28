@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.5.2 (28 December 2026)
+
+- **An online Elakku run on your own computer no longer mistakes its own save for another copy taking over.** If a
+  check ran while it was saving, it could decide that someone else had saved newer data, stop saving and restart
+  itself for a minute or two (nothing was lost). Saving and that check now take turns.
+
 ## 1.5.1 (26 December 2026)
 
 - **Desktop notifications on Windows and macOS.** When the daily search finds new jobs, Windows shows a notification

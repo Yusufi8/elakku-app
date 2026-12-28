@@ -24,6 +24,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -353,17 +354,29 @@ def newer_than_ours(r) -> str:
     return names[-1] if ours and names and names[-1] > ours else ""
 
 
+# One save at a time, and no "did another copy take over?" check while this copy is saving: on 28 Dec the check ran
+# while the copy's own snapshot was uploading (already listed in the storage, not yet noted as ours in RESTORED), took
+# it for another copy's newer data, stopped saving and restarted the workspace with its own data.
+_SAVING = threading.Lock()
+
+
 def check_taken_over() -> str:
     """For a copy that isn't the main server: whether another copy took over since it started (then it stops
-    saving, and its pages say so). Asked every few minutes, not only when something changed."""
+    saving, and its pages say so). Asked every few minutes, not only when something changed; skipped while this
+    copy is saving (save() makes the same checks itself)."""
     if HOLDER == MAIN or not enabled() or not RESTORED.exists() or _state.get("blocked"):
         return _state.get("blocked", "")
-    r = remote()
-    other = held_by_other(r)
-    if other or newer_than_ours(r):
-        _state["blocked"] = other or (lease(r) or {}).get("holder") or "another copy"
-        log.warning("This copy no longer saves: %s took over. Close it and start it again to get the newest data.",
-                    _state["blocked"])
+    if not _SAVING.acquire(blocking=False):
+        return ""
+    try:
+        r = remote()
+        other = held_by_other(r)
+        if other or newer_than_ours(r):
+            _state["blocked"] = other or (lease(r) or {}).get("holder") or "another copy"
+            log.warning("This copy no longer saves: %s took over. Close it and start it again to get the newest data.",
+                        _state["blocked"])
+    finally:
+        _SAVING.release()
     return _state.get("blocked", "")
 
 
@@ -440,6 +453,11 @@ def _listed_in(r, name: str, lock: Fernet) -> set[str] | None:
 
 def save(force: bool = False) -> str | None:
     """Save a new snapshot if anything changed. Returns its name, or None when there was nothing to do."""
+    with _SAVING:
+        return _save(force)
+
+
+def _save(force: bool) -> str | None:
     if not enabled() or not RESTORED.exists() or (HOLDER != MAIN and _state.get("blocked")):
         return None  # blocked: another copy saved newer work; this one never writes over it (restart to get it)
     sig = signature()
