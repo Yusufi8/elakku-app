@@ -16,7 +16,13 @@ BOARD_JOB = [  # one posting has many addresses on these boards: the job's own i
 ]
 
 
+# A site's language at the start of the address (/nl/, /bg/, /fr_BE/, /pt-br/): Odoo websites, most partner careers
+# pages, show the same job at /jobs/x and /bg/jobs/x (29 Dec: one job came in twice that way).
+LANG_PREFIX = re.compile(r"^/[a-z]{2}(?:[_-][a-z]{2})?(?=/)", re.I)
+
+
 def canonical_url(url: str) -> str:
+    """The job's address reduced to what identifies it, for comparing (never shown or stored as the link)."""
     if not url:
         return ""
     for pattern, form in BOARD_JOB:
@@ -26,7 +32,7 @@ def canonical_url(url: str) -> str:
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query) if not TRACKING.match(k)])
     host = parts.netloc.lower().removeprefix("www.")
     fragment = parts.fragment if parts.fragment.startswith("/") else ""  # "#/job/11": a single-page careers site's job id
-    return urlunsplit((parts.scheme.lower() or "https", host, parts.path.rstrip("/"), query, fragment))
+    return urlunsplit((parts.scheme.lower() or "https", host, LANG_PREFIX.sub("", parts.path).rstrip("/"), query, fragment))
 
 
 def norm_company(name: str) -> str:

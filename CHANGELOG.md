@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.4 (29 December 2026)
+
+- **No double jobs from a site's other languages.** A careers page that shows the same job in several languages
+  (`/jobs/…` and `/bg/jobs/…`, as Odoo websites do) gave the job twice. Elakku now sees it's the same job.
+
 ## 1.6.3 (29 December 2026)
 
 - **The online copy on your own computer answers Telegram.** If a public https address was set for that computer, it
