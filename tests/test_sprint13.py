@@ -248,7 +248,9 @@ def gw(tmp_path, monkeypatch):
 
 def test_the_search_here_date_comes_from_a_file_or_the_environment(gw, monkeypatch):
     from datetime import date
-    assert gw.search_here_until() is None and not gw.searches_here()  # by default GitHub's daily run starts it
+    from app.hosted import sync
+    monkeypatch.setattr(sync, "HOLDER", "laptop")  # the website searches whenever it's awake (decision 122)
+    assert gw.search_here_until() is None and not gw.searches_here()  # a laptop copy: only with a date
     gw.SEARCH_HERE_FILE.write_text("2027-01-01\n")
     assert gw.search_here_until() == date(2027, 1, 1)
     assert gw.searches_here(today=date(2026, 12, 26)) and gw.searches_here(today=date(2027, 1, 1))
@@ -259,9 +261,10 @@ def test_the_search_here_date_comes_from_a_file_or_the_environment(gw, monkeypat
     assert gw.search_here_until() is None
 
 
-def test_it_never_searches_while_paused_for_github_or_after_someone_took_over(gw):
+def test_it_never_searches_while_paused_for_github_or_after_someone_took_over(gw, monkeypatch):
     from datetime import date
     from app.hosted import sync
+    monkeypatch.setattr(sync, "HOLDER", "laptop")
     gw.SEARCH_HERE_FILE.write_text("2027-01-01")
     day = date(2026, 12, 27)
     assert gw.searches_here(today=day)

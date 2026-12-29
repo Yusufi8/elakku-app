@@ -3,6 +3,14 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.7 (29 December 2026)
+
+- **Your online Elakku searches by itself.** It used to wait for GitHub to wake it each morning; now it starts the
+  daily search itself whenever it's awake (once a day, as before), and stays awake until the search ends. Your
+  computer's Elakku keeps it awake while that computer is on.
+- **Employers' replies reach Telegram within the hour again** on the online copy on your own computer (they came once
+  a day).
+
 ## 1.6.6 (29 December 2026)
 
 - **Strong jobs from email alerts get their CV the same afternoon.** The afternoon quick look now also weighs the jobs

@@ -129,20 +129,7 @@ async def lifespan(app):
     async def hourly():  # employers' replies within the hour while the server is awake (app/hosted/jobs.py)
         await asyncio.sleep(REPLIES_FIRST)
         while True:
-            if searches_here() and start_search():  # this copy starts the daily search itself (each account once a day)
-                log.info("Daily search started here (this copy searches by itself until %s)", search_here_until())
-            if not SEARCH["running"] and acts_here():  # the daily search reads the mail itself
-                try:
-                    await asyncio.to_thread(jobs.replies_all)
-                except Exception:
-                    log.exception("Hourly replies check failed")
-            if not SEARCH["running"] and sync.enabled():  # once a week: the training export (app/hosted/training.py)
-                from . import training
-                if training.due() and not sync.blocked():
-                    try:
-                        await asyncio.to_thread(training.export_all)
-                    except Exception:
-                        log.exception("Training export failed")
+            await hourly_round()
             await sleep_awake(3600)  # by the wall clock: a laptop copy searches soon after waking
 
     if not store.users():
@@ -1298,12 +1285,37 @@ SEARCH = {"running": False, "started": "", "finished": ""}
 _search_lock = threading.Lock()
 
 
+# Render puts a free server to sleep after 15 minutes without a visitor, even in the middle of a search. GitHub's run
+# kept it awake by asking for the status every minute; a search the server starts itself (decision 122) visits its own
+# public address instead, every few minutes until the search ends. Only on Render (it sets RENDER_EXTERNAL_URL): the
+# laptop copy's public address is the website's, which it must never wake.
+KEEP_AWAKE_URL = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+KEEP_AWAKE_EVERY = 5 * 60
+
+
+def _keep_awake(stop: threading.Event, url: str = "", every: float = KEEP_AWAKE_EVERY, get=None) -> int:
+    """Visit `url`/healthz every `every` seconds until `stop` is set. Returns how many visits it made."""
+    url = url or KEEP_AWAKE_URL
+    visits = 0
+    while url and not stop.wait(every):
+        try:
+            (get or httpx.get)(url + "/healthz", timeout=30)
+            visits += 1
+        except Exception as e:  # offline for a moment: the next visit may work
+            log.info("Keep-awake visit failed: %s", e)
+    return visits
+
+
 def _search_everyone() -> None:
+    stop = threading.Event()
+    if KEEP_AWAKE_URL:
+        threading.Thread(target=_keep_awake, args=(stop,), name="keep-awake", daemon=True).start()
     try:
         jobs.search_all()
     except Exception:
         log.exception("Daily search failed")
     finally:
+        stop.set()
         SEARCH.update(running=False, finished=time.strftime("%Y-%m-%d %H:%M:%S"))
 
 
@@ -1346,12 +1358,58 @@ def search_here_until():
         return None
 
 
+# The website (the main server) starts the daily search itself whenever it's awake, each account at most once a day
+# (decision 122): from 1 Jan 2027 GitHub's daily run, which used to wake it and start the search, can't run (the private
+# repository's free minutes are used up). ELAKKU_SERVER_SEARCHES=0 leaves it to GitHub's run alone.
+SERVER_SEARCHES = os.environ.get("ELAKKU_SERVER_SEARCHES", "1").strip().lower() not in ("0", "no", "off", "false")
+
+
 def searches_here(today=None) -> bool:
-    """Whether this copy starts the daily search now: the date isn't past, and it holds the data (not paused for
-    GitHub's run, and nobody else took over, e.g. the website is back)."""
+    """Whether this copy starts the daily search now. It must hold the data (not paused for GitHub's run, and nobody
+    else took over, e.g. the website is back). Then: the website always does; another copy (the laptop's) until its
+    search-here date."""
     from datetime import date
+    if sync.paused() or sync.blocked():
+        return False
+    if sync.HOLDER == sync.MAIN and SERVER_SEARCHES:
+        return True
     until = search_here_until()
-    return bool(until and (today or date.today()) <= until and not sync.paused() and not sync.blocked())
+    return bool(until and (today or date.today()) <= until)
+
+
+SEARCH_POLL = 5  # seconds between looks at whether this hour's search round has ended
+
+
+async def hourly_round() -> None:
+    """One hour's chores. The daily search first, where this copy starts it itself (each account at most once a day:
+    a few seconds when none is due). Then, once that round has ended, the replies check: employers' answers, follow-ups
+    and reminders within the hour. It used to be skipped whenever the round was still running, which was every hour
+    once a copy searched by itself (26-29 Dec on the laptop copy; decision 122). A search someone else started (GitHub's
+    run) still means no replies check this hour: that search reads the mail itself."""
+    import asyncio
+    if searches_here() and start_search():
+        log.info("Daily search started here (%s)", search_here_why())
+        while SEARCH["running"]:
+            await asyncio.sleep(SEARCH_POLL)
+    if not SEARCH["running"] and acts_here():
+        try:
+            await asyncio.to_thread(jobs.replies_all)
+        except Exception:
+            log.exception("Hourly replies check failed")
+    if not SEARCH["running"] and sync.enabled():  # once a week: the training export (app/hosted/training.py)
+        from . import training
+        if training.due() and not sync.blocked():
+            try:
+                await asyncio.to_thread(training.export_all)
+            except Exception:
+                log.exception("Training export failed")
+
+
+def search_here_why() -> str:
+    """For the log: why this copy starts the daily search itself."""
+    if sync.HOLDER == sync.MAIN and SERVER_SEARCHES:
+        return "the website searches by itself whenever it's awake"
+    return f"this copy searches by itself until {search_here_until()}"
 
 
 @app.post("/cron/daily")
