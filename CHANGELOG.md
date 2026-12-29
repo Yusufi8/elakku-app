@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.6 (29 December 2026)
+
+- **Strong jobs from email alerts get their CV the same afternoon.** The afternoon quick look now also weighs the jobs
+  your job-alert emails brought in since the morning, not only what its own search found, and makes the CV at once
+  for a strong one (at most two, as before).
+
 ## 1.6.5 (29 December 2026)
 
 - **The online copy on your own computer steps back when the website is back.** Once your online Elakku answers at

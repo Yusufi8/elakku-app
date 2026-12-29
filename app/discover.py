@@ -55,20 +55,31 @@ def due_now(db) -> str:
     return "quick" if is_quick_due(datetime.now(), recent) else f"not due: {why}"
 
 
+def morning_done_at(db, now: datetime | None = None) -> datetime:
+    """When today's full search finished. Jobs added after it (email alerts read by the hourly checks, and the quick
+    look's own) were never weighed for a CV that morning. With no full search today: now."""
+    now = now or datetime.now()
+    start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    ends = [r.finished_at for r in db.query(DiscoveryRun).filter(DiscoveryRun.started_at >= start_of_day).all()
+            if r.status == "done" and r.trigger in ("schedule", "manual") and r.finished_at]
+    return max(ends) if ends else now
+
+
 def quick(db) -> int:
     """The afternoon's quick look: the fast sources and your email, and the CV made at once for the strongest new
     job, sent as a card. Quiet when there's nothing strong."""
     from . import morning
     from .discovery import QUICK_SKIP, SOURCES
+    since = morning_done_at(db)  # before reading email: the alerts it brings in count too (decision 121)
     sync_email()
-    started = datetime.now()
     run_id = run_discovery("quick", only=[k for k in SOURCES if k not in QUICK_SKIP])
     if run_id is None:
         return 0
     run = SessionLocal().get(DiscoveryRun, run_id)
     print(f"{datetime.now():%Y-%m-%d %H:%M} Quick look #{run.id} {run.status}: {run.added} new job(s).")
-    made = morning.fresh(db, started) if run.status == "done" and run.added else []
+    made = morning.fresh(db, since) if run.status == "done" else []
     if made:
+        print(f"Quick look: CV made at once for {len(made)} strong new job(s): " + ", ".join(f"#{j.id}" for j in made))
         best = made[0]
         notify("Elakku: a strong new job, CV ready", f"{best.title} at {best.company} ({best.score}/100). "
                                                     f"Apply early. Review it: {LINK_URL}/cv/{best.cv_versions[0].id}")

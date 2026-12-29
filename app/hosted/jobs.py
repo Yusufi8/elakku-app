@@ -72,7 +72,7 @@ def remake_all(email: str = "") -> int:
     return ran
 
 
-KEY_LINE = re.compile(r"Search #\d+ |Morning queue|Translated \d+|Closed since")
+KEY_LINE = re.compile(r"Search #\d+ |Quick look|Morning queue|Translated \d+|Closed since")
 FAILED_SOURCE = re.compile(r"^\s*(\w+): FAILED \((.*)\)$")
 
 

@@ -108,8 +108,42 @@ def test_the_quick_look_reads_only_the_fast_sources(monkeypatch):
     asked = {}
     monkeypatch.setattr(discover, "sync_email", lambda: "")
     monkeypatch.setattr(discover, "run_discovery", lambda trigger, only=None: asked.update(trigger=trigger, only=only) or run.id)
+    monkeypatch.setattr(morning, "fresh", lambda db, since: [])
     assert discover.quick(s) == 0
     assert asked["trigger"] == "quick" and "odoo_partners" not in asked["only"] and "jooble" in asked["only"]
+
+
+def test_the_quick_look_weighs_every_job_since_the_morning_search(monkeypatch):
+    """Email alerts read after the morning's CVs were made (by the hourly checks, or by the quick look itself) are
+    weighed too, even when the quick look's own search finds nothing new (decision 121)."""
+    from app.db import SessionLocal
+    s = SessionLocal()
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    if datetime.now() - today < timedelta(minutes=10):
+        pytest.skip("just after midnight: no room for a morning before now")
+    end = datetime.now()  # the latest search in the shared test database, whatever other tests added today
+    morning_run = DiscoveryRun(trigger="schedule", status="done", started_at=end - timedelta(minutes=4),
+                               finished_at=end, added=3, log="", stats_json="{}")
+    older = DiscoveryRun(trigger="manual", status="done", started_at=end - timedelta(minutes=8),
+                         finished_at=end - timedelta(minutes=6), added=1, log="", stats_json="{}")
+    look = DiscoveryRun(trigger="quick", status="done", added=0, log="", stats_json="{}")
+    s.add_all([morning_run, older, look])
+    s.commit()
+    assert discover.morning_done_at(s) == end  # the latest full search, not the quick look
+    order, seen = [], {}
+    monkeypatch.setattr(discover, "sync_email", lambda: order.append("email") or "")
+    monkeypatch.setattr(discover, "run_discovery", lambda trigger, only=None: order.append("search") or look.id)
+    monkeypatch.setattr(morning, "fresh", lambda db, since: seen.update(since=since) or [])
+    discover.quick(s)
+    assert order == ["email", "search"] and seen["since"] == end  # asked although the search added nothing
+
+
+def test_with_no_full_search_today_the_quick_look_counts_from_now():
+    at = datetime(2026, 12, 30, 16)
+    s = SimpleNamespace(query=lambda m: SimpleNamespace(filter=lambda *a: SimpleNamespace(all=lambda: [
+        SimpleNamespace(trigger="schedule", status="failed", finished_at=at.replace(hour=9)),
+        SimpleNamespace(trigger="quick", status="done", finished_at=at.replace(hour=15))])))
+    assert discover.morning_done_at(s, at) == at
 
 
 CSV = """Notes:
