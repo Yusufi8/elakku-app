@@ -1,6 +1,7 @@
 # Elakku online on Render's free plan (Render → New → Blueprint → this repository).
 # Render's free disk is wiped on every restart, so the data lives in a private Hugging Face dataset
-# (app/hosted/sync.py). .github/workflows/daily.yml wakes the server for the daily job search.
+# (app/hosted/sync.py). The server starts the daily job search itself whenever it's awake; .github/workflows/daily.yml
+# also wakes it each morning, so the search runs on days nobody visits.
 services:
   - type: web
     name: elakku

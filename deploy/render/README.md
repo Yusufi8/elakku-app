@@ -95,7 +95,9 @@ Only the profile is replaced; your online jobs and CVs stay.
 
 ## 6. The daily job search at 08:00
 
-Nothing to set up. `.github/workflows/daily.yml` runs every morning, and it proves to the server where it comes
+Nothing to set up. The server starts the daily search itself whenever it's awake (each account once a day, after
+08:00), and keeps itself awake until the search ends. A free Render server sleeps when nobody visits, so
+`.github/workflows/daily.yml` also wakes it every morning; it proves to the server where it comes
 from with a token GitHub signs. The server accepts it only from the repository it was deployed from
 (Render tells it which one) and only from that workflow on `main`, so no secret needs copying into GitHub.
 
@@ -104,7 +106,10 @@ ends with `"running":false`.
 
 On a copy of this repository with its own server, add a repository **variable** `ELAKKU_URL` with that server's
 address. A server not on Render also needs `ELAKKU_CRON_REPO` (e.g. `you/Elakku`) in its settings.
-`ELAKKU_CRON_SECRET` still works as a shared secret instead, for setups that prefer one.
+`ELAKKU_CRON_SECRET` still works as a shared secret instead, for setups that prefer one. If GitHub can't run the
+workflow (a private repository out of free minutes), the search still runs on any day something wakes the server: a
+visit, a Telegram message, or your computer's Elakku connected as its helper, which asks it for tasks every minute.
+To leave the search to GitHub's run alone, set `ELAKKU_SERVER_SEARCHES=0`.
 
 ## 7. Open it on your phone
 
