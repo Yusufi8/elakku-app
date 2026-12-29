@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.2 (29 December 2026)
+
+- **The daily search runs soon after your computer wakes up.** Elakku's waits stopped while the computer slept, so
+  after a night asleep the morning search could come up to an hour after you opened it. Now it comes within a minute
+  or two (the online copy on your own computer, and your own Elakku on Windows).
+
 ## 1.6.1 (28 December 2026)
 
 - **Remade CVs are tailored to their jobs again.** In 1.6.0, "Make them again from my profile" made the new CVs but

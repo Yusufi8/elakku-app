@@ -276,3 +276,31 @@ def test_linux_uses_notify_send_when_it_is_there_and_nothing_fails():
 def test_the_check_for_real_machines_is_in_the_runs_anywhere_workflow():
     flow = (Path(__file__).parent.parent / ".github/workflows/anywhere.yml").read_text()
     assert "scripts/check_autostart.py" in flow and "Opens by itself at sign-in" in flow
+
+
+# --- waits that count a computer's sleep (29 Dec) ---------------------------------------------------------------
+
+def test_the_daily_check_waits_by_the_wall_clock_so_it_runs_soon_after_waking():
+    now = [1000.0]
+    naps = []
+
+    def nap(s):
+        naps.append(s)
+        now[0] += s if len(naps) != 2 else 10 * 3600  # the second nap: the laptop slept all night
+    main.sleep_awake(1800, clock=lambda: now[0], nap=nap)
+    assert naps[:2] == [60, 60] and len(naps) == 2  # woke, saw the half hour had passed, went on at once
+
+
+def test_the_laptop_copys_hourly_check_does_too(monkeypatch):
+    import asyncio
+    from app.hosted import gateway
+    now = [0.0]
+    naps = []
+
+    async def fake_sleep(s):
+        naps.append(s)
+        now[0] += s if len(naps) != 3 else 8 * 3600
+    monkeypatch.setattr(gateway.time, "time", lambda: now[0])
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    asyncio.run(gateway.sleep_awake(3600))
+    assert naps == [60, 60, 60]

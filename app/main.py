@@ -2281,14 +2281,22 @@ def start_daily_loop() -> None:
     _DAILY["started"] = True
 
     def loop():
-        time.sleep(120)
+        sleep_awake(120)
         while True:
             try:
                 run_daily_here()
             except Exception as e:  # never stops the loop
                 log.warning("Daily search check: %s", e)
-            time.sleep(DAILY_EVERY)
+            sleep_awake(DAILY_EVERY)
     threading.Thread(target=loop, daemon=True, name="elakku-daily").start()
+
+
+def sleep_awake(seconds: float, step: float = 60, clock=time.time, nap=time.sleep) -> None:
+    """Wait `seconds` by the wall clock: a computer's sleep doesn't count for time.sleep, so after a night asleep the
+    daily search waited up to another half hour once the lid opened; this checks every `step` seconds."""
+    end = clock() + seconds
+    while (left := end - clock()) > 0:
+        nap(min(step, left))
 
 
 def _clear_old_cron_line(run=subprocess.run) -> None:

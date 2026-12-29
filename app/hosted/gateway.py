@@ -65,6 +65,16 @@ workspaces = Workspaces()
 REPLIES_FIRST = 5 * 60  # seconds after start-up before the first replies check: a woken server answers its visitor first
 
 
+async def sleep_awake(seconds: float, step: float = 60) -> None:
+    """Wait `seconds` by the wall clock. asyncio's clock stops while a laptop sleeps, so after a night asleep the
+    hourly check waited up to another hour once the lid opened (29 Dec: the morning search came late); this wakes
+    within `step` seconds of the time having passed."""
+    import asyncio
+    end = time.time() + seconds
+    while (left := end - time.time()) > 0:
+        await asyncio.sleep(min(step, left))
+
+
 @asynccontextmanager
 async def lifespan(app):
     import asyncio
@@ -132,7 +142,7 @@ async def lifespan(app):
                         await asyncio.to_thread(training.export_all)
                     except Exception:
                         log.exception("Training export failed")
-            await asyncio.sleep(3600)
+            await sleep_awake(3600)  # by the wall clock: a laptop copy searches soon after waking
 
     if not store.users():
         code = store.setup_code()
