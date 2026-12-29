@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.5 (29 December 2026)
+
+- **The online copy on your own computer steps back when the website is back.** Once your online Elakku answers at
+  its own address again, the copy on your computer stops saving, leaves Telegram to the website and stops its hourly
+  checks, so nothing is done twice. It also won't start while the website is up (`--take` starts it anyway).
+
 ## 1.6.4 (29 December 2026)
 
 - **No double jobs from a site's other languages.** A careers page that shows the same job in several languages

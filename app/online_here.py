@@ -72,6 +72,20 @@ def forget() -> None:
     print("Forgotten. The next start asks again.")
 
 
+def server_url() -> str:
+    """The website's own address, to see when it's back: ELAKKU_SERVER_URL, else the address this computer's helper
+    connected to (Connections → Online), else an https public address; "" when none is known."""
+    try:
+        from . import worker
+        paired = worker.load().get("url") or ""
+    except Exception:
+        paired = ""
+    for url in (os.environ.get("ELAKKU_SERVER_URL", ""), paired, os.environ.get("ELAKKU_PUBLIC_URL", "")):
+        if url.startswith("https://"):
+            return url.rstrip("/")
+    return ""
+
+
 def prepare(take: bool = False) -> str:
     """Everything before serving: settings, the lease check, a fresh copy of the data. Returns what was restored."""
     if _running():  # moving the data folder away under a running copy would lose its work
@@ -81,9 +95,11 @@ def prepare(take: bool = False) -> str:
     os.environ.update({"ELAKKU_HOSTED_ROOT": str(HOME / "data"), "ELAKKU_RUN_DIR": str(HOME / "run"),
                        "ELAKKU_SYNC_HOLDER": "laptop", "ELAKKU_TAKE_BOT": "1", "ELAKKU_TRUST_PROXY": "0",
                        "HF_HUB_DISABLE_PROGRESS_BARS": "1"})  # one line per CV otherwise
+    os.environ["ELAKKU_SERVER_URL"] = server_url()  # before the line below: to see when the website is back
     os.environ.setdefault("ELAKKU_PUBLIC_URL", f"http://127.0.0.1:{PORT}")  # links in Telegram messages open here
     os.environ.pop("ELAKKU_HOSTED", None)
     from .hosted import sync  # reads the settings above
+    sync.SERVER_URL = os.environ["ELAKKU_SERVER_URL"]
     r = sync.remote()
     try:
         other = sync.held_by_other(r)
@@ -93,6 +109,9 @@ def prepare(take: bool = False) -> str:
     if other and not take:
         sys.exit(f"The data is being written by {other} right now (GitHub's daily run takes up to an hour). "
                  f"Try again later, or start with --take.")
+    if not take and sync.server_is_up():  # its lease runs out while it sleeps: ask the website itself (decision 120)
+        sys.exit(f"The website is back ({sync.SERVER_URL}): use it there. This copy isn't needed any more, and "
+                 f"starting it would take Telegram away from the website. To run it anyway: start with --take.")
     # Always from the storage: GitHub's daily run may have saved newer data since this laptop last had it.
     data = HOME / "data"
     if data.exists():

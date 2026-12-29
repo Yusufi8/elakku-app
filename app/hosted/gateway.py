@@ -114,6 +114,7 @@ async def lifespan(app):
                         await asyncio.to_thread(sync.step_aside, asker)
                         workspaces.stop_all()  # nothing writes while GitHub has the data (sync.paused)
                 await asyncio.to_thread(sync.check_taken_over)
+                await asyncio.to_thread(sync.server_back)  # the website answering again (every 10 minutes)
                 if sync.blocked() and await asyncio.to_thread(sync.can_follow) and follow_newer():
                     return
             except Exception as e:  # the storage didn't answer: ask again next time
@@ -130,7 +131,7 @@ async def lifespan(app):
         while True:
             if searches_here() and start_search():  # this copy starts the daily search itself (each account once a day)
                 log.info("Daily search started here (this copy searches by itself until %s)", search_here_until())
-            if not SEARCH["running"] and not sync.paused():  # the daily search reads the mail itself
+            if not SEARCH["running"] and acts_here():  # the daily search reads the mail itself
                 try:
                     await asyncio.to_thread(jobs.replies_all)
                 except Exception:
@@ -280,6 +281,9 @@ async def telegram_loop() -> None:
             log.warning("Telegram: %s", e)
     while True:
         try:
+            if sync.blocked() == sync.MAIN:  # the website is back and set its webhook: the bot is its job again
+                log.info("Telegram: the website is back, so this copy stops asking for messages")
+                return
             if not BOT["username"]:
                 BOT["username"] = (await tg("getMe"))["username"]
             if sync.paused():  # GitHub's search has the data: Telegram keeps the messages meanwhile
@@ -295,7 +299,16 @@ async def telegram_loop() -> None:
             raise
         except Exception as e:
             log.warning("Telegram: %s", e)
+            if "webhook is active" in str(e) and await asyncio.to_thread(sync.server_back, 120):
+                continue  # the website set its webhook on starting: stop at the top of the loop
             await asyncio.sleep(30)
+
+
+def acts_here() -> bool:
+    """Whether this copy does the hourly work that reaches people (employers' replies, Telegram cards): not while
+    it stepped aside for GitHub's search, nor once another copy took over (the website back, decision 120), since
+    nothing it does is saved any more and the other copy does the same work."""
+    return not sync.paused() and not sync.blocked()
 
 
 def follow_newer() -> bool:

@@ -413,6 +413,46 @@ def blocked() -> str:
     return _state.get("blocked", "")
 
 
+# The website's own address, for a laptop copy to see when it's back (app/online_here.py sets it). Its lease alone
+# isn't enough: the server writes it only when it saves, and a free server asleep lets it run out within 75 minutes,
+# so a laptop copy started then would take Telegram back from the website (decision 120).
+SERVER_URL = os.environ.get("ELAKKU_SERVER_URL", "").rstrip("/")
+SERVER_CHECK_MINUTES = 10
+
+
+def server_is_up(get=None, timeout: float = 90) -> bool:
+    """Whether the website answers again as the main server. A suspended Render answers 503 at once; a sleeping one
+    wakes within a minute or so (hence the long wait); an old version without "holder" counts as the server."""
+    if HOLDER == MAIN or not SERVER_URL:
+        return False
+    try:
+        import httpx
+        r = (get or httpx.get)(SERVER_URL + "/healthz", timeout=timeout, follow_redirects=True)
+        d = r.json() if r.status_code == 200 else {}
+        return bool(isinstance(d, dict) and d.get("ok") and d.get("holder", MAIN) == MAIN)
+    except Exception:
+        return False
+
+
+def server_back(every: float = SERVER_CHECK_MINUTES * 60, get=None) -> bool:
+    """For a laptop copy, asked often but checked at most once per `every` seconds: once the website is back, this
+    copy stops saving (its pages say so), and gives Telegram and the hourly checks back to it."""
+    if HOLDER == MAIN or not SERVER_URL:
+        return False
+    if _state.get("blocked") == MAIN:
+        return True
+    if time.time() - _state.get("probed", 0) < every:
+        return False
+    _state["probed"] = time.time()
+    if not server_is_up(get=get):
+        return False
+    _state["blocked"] = MAIN
+    _state.pop("handed_over", None)  # nothing to wait for: the website is the place now
+    log.warning("The website is back (%s): this copy no longer saves; Telegram and the hourly checks are its job again.",
+                SERVER_URL)
+    return True
+
+
 def mark_unchanged() -> None:
     """Take what's here now as already saved (just restored)."""
     _state["signature"] = signature()
