@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.3 (29 December 2026)
+
+- **The online copy on your own computer answers Telegram.** If a public https address was set for that computer, it
+  pointed your bot at that address, so your taps and commands didn't reach it. It now always asks Telegram itself.
+
 ## 1.6.2 (29 December 2026)
 
 - **The daily search runs soon after your computer wakes up.** Elakku's waits stopped while the computer slept, so

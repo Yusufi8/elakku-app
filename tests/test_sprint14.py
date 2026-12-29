@@ -304,3 +304,40 @@ def test_the_laptop_copys_hourly_check_does_too(monkeypatch):
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
     asyncio.run(gateway.sleep_awake(3600))
     assert naps == [60, 60, 60]
+
+
+# --- the laptop copy listens to Telegram itself (29 Dec) ---------------------------------------------------------
+
+def test_the_laptop_copy_asks_telegram_itself_even_with_an_https_address(monkeypatch):
+    """29 Dec: an https address set for the laptop made its copy point the bot at that address (the suspended server),
+    so taps and commands got 404 and were lost. A laptop copy (ELAKKU_TAKE_BOT=1) always asks Telegram itself."""
+    import asyncio
+    from app import relay
+    from app.hosted import gateway
+    called = []
+
+    async def tg(method, **kw):
+        called.append(method)
+        return {"username": "elakku_test_bot"}
+    monkeypatch.setattr(gateway, "tg", tg)
+    monkeypatch.setattr(relay, "configured", lambda: False)
+    monkeypatch.setattr(gateway, "PUBLIC_URL", "https://elakku.example")
+    started = []
+
+    async def loop():
+        started.append("poll")
+    monkeypatch.setattr(gateway, "telegram_loop", loop)
+
+    async def go(take):
+        if take:
+            monkeypatch.setenv("ELAKKU_TAKE_BOT", "1")
+        else:
+            monkeypatch.delenv("ELAKKU_TAKE_BOT", raising=False)
+        tasks = []
+        await gateway.start_bot(tasks)
+        await asyncio.gather(*tasks)
+    asyncio.run(go(True))
+    assert started == ["poll"] and "setWebhook" not in called
+    called.clear(); started.clear()
+    asyncio.run(go(False))  # the real server, with its https address, still has Telegram call it
+    assert "setWebhook" in called and started == []

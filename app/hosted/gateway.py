@@ -196,6 +196,11 @@ async def start_bot(tasks: list) -> None:
     if relay.configured():  # the always-on relay takes Telegram's calls; this server collects them (app/relay.py)
         tasks.append(asyncio.create_task(relay_loop()))
         return
+    if os.environ.get("ELAKKU_TAKE_BOT") == "1":  # the online copy on the owner's laptop: nobody can call it, so it
+        # asks Telegram itself, whatever public address is set. (Until 29 Dec an https address set for the laptop made
+        # it point the bot at that address, the suspended server: taps and commands got 404 and were lost.)
+        tasks.append(asyncio.create_task(telegram_loop()))
+        return
     if PUBLIC_URL.startswith("https://"):
         try:
             await tg("setWebhook", url=PUBLIC_URL + "/telegram/hook", secret_token=hook_secret(),
