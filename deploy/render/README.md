@@ -108,7 +108,8 @@ On a copy of this repository with its own server, add a repository **variable** 
 address. A server not on Render also needs `ELAKKU_CRON_REPO` (e.g. `you/Elakku`) in its settings.
 `ELAKKU_CRON_SECRET` still works as a shared secret instead, for setups that prefer one. If GitHub can't run the
 workflow (a private repository out of free minutes), the search still runs on any day something wakes the server: a
-visit, a Telegram message, or your computer's Elakku connected as its helper, which asks it for tasks every minute.
+visit, a Telegram message, or your computer's Elakku connected as its helper, which asks it for tasks every minute
+while you use Elakku and every half hour otherwise.
 To leave the search to GitHub's run alone, set `ELAKKU_SERVER_SEARCHES=0`.
 
 ## 7. Open it on your phone

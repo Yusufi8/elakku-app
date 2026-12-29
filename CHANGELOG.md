@@ -7,7 +7,7 @@ and the Android app. Newest first.
 
 - **Your online Elakku searches by itself.** It used to wait for GitHub to wake it each morning; now it starts the
   daily search itself whenever it's awake (once a day, as before), and stays awake until the search ends. Your
-  computer's Elakku keeps it awake while that computer is on.
+  computer's Elakku, connected as its helper, wakes it at least every half hour while that computer is on.
 - **Employers' replies reach Telegram within the hour again** on the online copy on your own computer (they came once
   a day).
 
