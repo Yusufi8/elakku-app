@@ -557,6 +557,22 @@ def test_a_mail_check_with_nothing_new_makes_no_save(server):
     assert sync.save()  # unreadable: counted by size and time, as before
 
 
+def test_a_save_lists_the_storage_once(server, monkeypatch):
+    """Decision 131: a save asked for the storage's file list about five times (25-33 s on the laptop copy), and
+    Render kills a stopping server 30 s after asking it to stop."""
+    root, storage = server
+    monkeypatch.setattr(sync, "HOLDER", "laptop")  # the copy with the most checks before saving
+    sync.restore()
+    fill(root)
+    assert sync.save()
+    listed = []
+    real = sync.FolderRemote.names
+    monkeypatch.setattr(sync.FolderRemote, "names", lambda self: (listed.append(1), real(self))[1])
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    assert sync.save()
+    assert len(listed) == 1
+
+
 def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):
     root, storage = server
     sync.restore()

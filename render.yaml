@@ -11,6 +11,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerCommand: python -m app.hosted start --port 8080
     healthCheckPath: /healthz
+    maxShutdownDelaySeconds: 120           # time for the last save before a nap (default 30; decision 131)
     autoDeployTrigger: checksPass          # update after the tests pass on GitHub
     envVars:
       - key: PORT

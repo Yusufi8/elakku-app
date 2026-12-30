@@ -561,6 +561,27 @@ def _listed_in(r, name: str, lock: Fernet) -> set[str] | None:
         return None
 
 
+class _ListedOnce:
+    """The storage for one save, listed once (decision 131): a save asked for the full file list about five times,
+    most of its 25-30 seconds, and Render kills a stopping server 30 seconds after asking it to stop. Listed again only
+    after a write."""
+
+    def __init__(self, r):
+        self.r, self._names = r, None
+
+    def names(self) -> list[str]:
+        if self._names is None:
+            self._names = list(self.r.names())
+        return self._names
+
+    def put(self, files: dict[str, bytes], delete: list[str]) -> None:
+        self.r.put(files, delete)
+        self._names = None
+
+    def __getattr__(self, name):
+        return getattr(self.r, name)
+
+
 def save(force: bool = False) -> str | None:
     """Save a new snapshot if anything changed. Returns its name, or None when there was nothing to do."""
     with _SAVING:
@@ -573,7 +594,7 @@ def _save(force: bool) -> str | None:
     sig = signature()
     if sig == _state["signature"] and not force:
         return None
-    r, now, lock = remote(), datetime.now(timezone.utc), _fernet()
+    r, now, lock = _ListedOnce(remote()), datetime.now(timezone.utc), _fernet()
     other = held_by_other(r)
     if other:  # e.g. the server is back while a laptop copy is still open: its work wins, this copy stops saving
         log.warning("Not saved: the data is now written by %s. Close this copy (its changes since the last save "

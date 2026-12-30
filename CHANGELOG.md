@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.15 (30 December 2026)
+
+- **The online Elakku's last save before a nap is quicker.** It asked the storage for its full file list several times
+  per save; now once. Render gives a stopping server half a minute, and a save that ran over could lose the last few
+  minutes' work. `render.yaml` also asks Render for two minutes.
+
 ## 1.6.14 (30 December 2026)
 
 - **Your computer's Elakku waits for the online one to wake up.** After a quiet spell the online Elakku takes a
