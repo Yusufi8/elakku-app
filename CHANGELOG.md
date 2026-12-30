@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.9 (30 December 2026)
+
+- **The online copy's saves are half the size.** The old copies kept when you bring in a laptop backup are now stored
+  once, like your CVs, instead of travelling again with every save; and every save now counts toward the free plan's
+  monthly traffic, so Elakku slows down in time instead of running out.
+
 ## 1.6.8 (30 December 2026)
 
 - **A job site that turns Elakku away is now said, not hidden.** When every page a site was asked for fails (it

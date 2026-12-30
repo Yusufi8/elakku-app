@@ -9,7 +9,6 @@ from sqlalchemy.orm import sessionmaker
 
 from app import discovery
 from app.db import Base, DiscoveryRun
-from app.hosted import jobs as hosted_jobs
 from app.sources import fetch, shine
 
 QUERIES = ["odoo-jobs", "erp-developer-jobs"]
@@ -53,6 +52,7 @@ def search(monkeypatch):
 
 
 def test_a_site_refusing_every_page_is_a_failed_source(site, search, capsys):
+    from app.hosted import jobs as hosted_jobs  # here, not at the top: the online settings load on first import
     for q in QUERIES:
         site[shine.BASE + q] = 403
     run = search({"shine": shine.fetch})
@@ -110,3 +110,15 @@ def test_failed_pages_in_plain_words():
     assert words("SourceDown: all 2 page(s) failed, the last with TimeoutError for https://x.example/") \
         == "the site didn't answer in time"
     assert words("SourceDown: all 2 page(s) failed, the last with URLError for https://x.example/") == "couldn't reach the site"
+
+
+def test_a_telegram_error_says_its_kind_and_never_the_key():
+    import httpx
+    from app.telegram import said
+    assert said(httpx.ReadTimeout("")) == "ReadTimeout"  # 30 Dec: the log showed a bare "Telegram:"
+    assert said(httpx.ConnectError("[Errno -3] Temporary failure in name resolution")) \
+        == "ConnectError: [Errno -3] Temporary failure in name resolution"
+    assert said(ValueError("Conflict: terminated by other getUpdates request")) == \
+        "Conflict: terminated by other getUpdates request"  # Telegram's own words, as before
+    leaked = said(httpx.ConnectError("for https://api.telegram.org/bot123456789:AAE-x_Yz/getUpdates"))
+    assert "123456789" not in leaked and "AAE-x_Yz" not in leaked and "bot…/getUpdates" in leaked

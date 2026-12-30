@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 
-from .. import auth, relay
+from .. import auth, relay, telegram
 from ..config import ROOT, log
 from ..static_files import CachedStatic
 from . import billing, budget, github_oidc, jobs, store, sync, whatsapp
@@ -180,7 +180,7 @@ async def start_bot(tasks: list) -> None:
     try:
         BOT["username"] = (await tg("getMe"))["username"]  # for the "Link Telegram" button's t.me link
     except Exception as e:
-        log.warning("Telegram: %s", e)
+        log.warning("Telegram: %s", telegram.said(e))
     if relay.configured():  # the always-on relay takes Telegram's calls; this server collects them (app/relay.py)
         tasks.append(asyncio.create_task(relay_loop()))
         return
@@ -265,7 +265,7 @@ async def telegram_loop() -> None:
         try:  # Telegram gives messages to the webhook (the suspended server) or to getUpdates, never both
             await tg("deleteWebhook")
         except Exception as e:
-            log.warning("Telegram: %s", e)
+            log.warning("Telegram: %s", telegram.said(e))
     while True:
         try:
             if sync.blocked() == sync.MAIN:  # the website is back and set its webhook: the bot is its job again
@@ -285,7 +285,7 @@ async def telegram_loop() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            log.warning("Telegram: %s", e)
+            log.warning("Telegram: %s", telegram.said(e))
             if "webhook is active" in str(e) and await asyncio.to_thread(sync.server_back, 120):
                 continue  # the website set its webhook on starting: stop at the top of the loop
             await asyncio.sleep(30)
@@ -1047,7 +1047,7 @@ async def telegram_adopt(request: Request):
             await tg("sendMessage", chat_id=chat, text=f"✅ The online {APP_NAME} answers here now, so it works when your "
                      "laptop is off.\n\nSend /review for CVs waiting for your OK, or /swipe for new jobs.")
         except (ValueError, httpx.HTTPError) as e:
-            log.warning("Telegram: %s", e)
+            log.warning("Telegram: %s", telegram.said(e))
     return {"ok": True, "bot": me["username"]}
 
 

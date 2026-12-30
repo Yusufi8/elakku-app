@@ -38,6 +38,15 @@ from .jobs import stage_all, user_files
 PREFIX, SUFFIX = "snapshot-", ".tar.gz.locked"
 FILE_PREFIX, FILE_SUFFIX = "file-", ".locked"  # one CV, letter or picture, named by the SHA-256 of its contents
 BIG = (".pdf", ".docx", ".png", ".jpg", ".jpeg")
+
+
+def stored_apart(rel: Path) -> bool:
+    """Sent once and stored by its content, not in every snapshot: the CVs, letters and pictures, and the old copies an
+    import keeps (before-import-<date>/, never changed again; on 30 Dec they were half of every 2.6 MB save)."""
+    parts = rel.parts
+    if len(parts) < 3 or parts[0] != "users":
+        return False
+    return (rel.suffix.lower() in BIG and "output" in parts) or parts[2].startswith("before-import-")
 MANIFEST = "files.json"
 STAMP = "%Y%m%d-%H%M%S-%f"
 # Which copy writes the data now: the server (Render, or any host), GitHub's daily run while the server is suspended,
@@ -467,10 +476,14 @@ def snapshot_parts() -> tuple[bytes, dict[str, Path], dict[str, str]]:
         stage_all(stage)
         for f in sorted(stage.rglob("*")):
             rel = f.relative_to(stage)
-            if f.is_file() and f.suffix.lower() in BIG and rel.parts[0] == "users" and "output" in rel.parts:
-                digest = hashlib.sha256(f.read_bytes()).hexdigest()
+            if f.is_file() and stored_apart(rel):
+                original = HOSTED_ROOT / rel  # what is sent: the staged copy goes with the temporary folder (and a
+                try:  # database's staged copy is rewritten by SQLite, so its bytes differ)
+                    digest = hashlib.sha256(original.read_bytes()).hexdigest()
+                except FileNotFoundError:  # deleted since it was staged: the staged copy stays in the snapshot
+                    continue
                 listed[rel.as_posix()] = digest
-                files[digest] = HOSTED_ROOT / rel  # the original: the staged copy goes with the temporary folder
+                files[digest] = original
                 f.unlink()
         (stage / MANIFEST).write_text(json.dumps(listed))
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -544,5 +557,7 @@ def _save(force: bool) -> str | None:
         r.squash()
         _state["squashed"] = f"{now:%Y-%m-%d}"
     size = sum(len(d) for d in send.values())
+    from . import budget
+    budget.sent(size)  # the free plan's traffic: a save is the biggest thing the server sends (decision 124)
     log.info("Saved %s (%s KB sent, %s new file(s)) to %s", name, size // 1024, len(send) - 2, where_to(SYNC_REMOTE)[0])
     return name

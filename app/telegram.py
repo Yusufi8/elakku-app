@@ -45,6 +45,15 @@ def token() -> str:
     return os.environ.get("ELAKKU_TELEGRAM_TOKEN") if HOSTED else (get_secret(SECRET_NAME) or "")
 
 
+def said(e: Exception) -> str:
+    """A Telegram error in a few words for the log: Telegram's own words, or the error's kind with its text (a timeout
+    has none: 30 Dec the log showed a bare "Telegram:"), never the bot's key (Telegram's addresses carry it)."""
+    text = re.sub(r"bot\d+:[\w-]+", "bot…", str(e)).strip()
+    if isinstance(e, ValueError) and text:
+        return text
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
 def call(method: str, tok: str | None = None, wait: float = 20, **params) -> dict:
     """One Bot API request; `wait` is how long to wait for Telegram's answer."""
     tok = tok or token()
@@ -329,10 +338,10 @@ def start_polling() -> None:
                     log.info("Telegram: the online Elakku answers this bot (webhook set); the laptop stays quiet")
                     time.sleep(600)
                 else:
-                    log.warning("Telegram: %s", e)
+                    log.warning("Telegram: %s", said(e))
                     time.sleep(30)
             except httpx.HTTPError as e:
-                log.warning("Telegram: %s", e)
+                log.warning("Telegram: %s", said(e))
                 time.sleep(30)
 
     threading.Thread(target=loop, name="telegram", daemon=True).start()

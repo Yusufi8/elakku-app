@@ -363,6 +363,57 @@ def test_cvs_are_sent_once_and_each_save_sends_only_what_changed(server, monkeyp
     assert (root / "users" / "1" / "output" / "cv2.pdf").read_bytes() == b"%PDF-1.7 a second CV"
 
 
+def test_an_imports_old_copies_travel_once_and_come_back(server, monkeypatch):
+    """Decision 124: on 30 Dec six before-import-<date>/ folders, never changed again, were half of every 2.6 MB save."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    old = root / "users" / "1" / "before-import-20261126-173522"
+    (old / "data").mkdir(parents=True)
+    (old / "output").mkdir()
+    with sqlite3.connect(old / "data" / "elakku.db") as c:  # a database: its staged copy is rewritten by SQLite
+        c.execute("CREATE TABLE jobs (title TEXT)")
+        c.execute("INSERT INTO jobs VALUES ('Old job')")
+    (old / "data" / "master_profile.json").write_text('{"name": "Asha, before"}')
+    (old / "output" / "cv.md").write_text("# Asha's old CV")
+    sync.save()
+    sent = []
+    real_put = sync.FolderRemote.put
+    monkeypatch.setattr(sync.FolderRemote, "put", lambda self, files, delete: (
+        sent.append(sorted(n for n in files if n != sync.LEASE)), real_put(self, files, delete)))
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    sync.save()
+    assert len(sent) == 1 and len(sent[0]) == 1 and sent[0][0].startswith(sync.PREFIX)  # the snapshot alone
+    _, files, listed = sync.snapshot_parts()
+    assert {r for r in listed if "before-import" in r} == {
+        "users/1/before-import-20261126-173522/data/elakku.db", "users/1/before-import-20261126-173522/data/master_profile.json",
+        "users/1/before-import-20261126-173522/output/cv.md"}
+    assert "users/1/data/master_profile.json" not in listed  # the account's own data stays in every snapshot
+    wipe(root)
+    sync.restore()
+    assert (old / "output" / "cv.md").read_text() == "# Asha's old CV"
+    with sqlite3.connect(old / "data" / "elakku.db") as c:
+        assert c.execute("SELECT title FROM jobs").fetchall() == [("Old job",)]
+
+
+def test_a_save_counts_in_the_free_plans_traffic_on_render(server, monkeypatch):
+    from app.hosted import budget
+    root, storage = server
+    monkeypatch.setattr(budget, "_mem", {})
+    monkeypatch.setattr(budget, "PATH", root / "budget.json")
+    sync.restore()
+    fill(root)
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("ELAKKU_BUDGET", raising=False)
+    sync.save()
+    assert budget._state()["bytes"] == 0  # counted only on Render
+    monkeypatch.setenv("RENDER", "true")
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    sync.save()
+    newest = max((p for p in storage.iterdir() if p.name.startswith(sync.PREFIX)), key=lambda p: p.name)
+    assert budget._state()["bytes"] >= newest.stat().st_size
+
+
 def test_stored_files_no_snapshot_needs_are_removed_once_a_day(server, monkeypatch):
     root, storage = server
     sync.restore()
