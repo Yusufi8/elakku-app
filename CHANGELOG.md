@@ -3,6 +3,13 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.14 (30 December 2026)
+
+- **Your computer's Elakku waits for the online one to wake up.** After a quiet spell the online Elakku takes a
+  minute or two to start; your computer used to give up after two minutes and try again half an hour later, by
+  which time it was asleep again. It now waits up to five minutes, and tries again a minute after a first miss.
+  The online Elakku also brings your data back faster when it wakes (30 seconds instead of 50 in our test).
+
 ## 1.6.13 (30 December 2026)
 
 - **Fewer saves with nothing new in them.** Checking your mail used to count as a change by itself, so the online

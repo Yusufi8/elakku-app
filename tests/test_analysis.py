@@ -161,6 +161,38 @@ def test_the_laptop_asks_less_often_while_the_online_version_is_down():
     assert worker._next_wait("60") == 60  # one good answer and it's back to what the server says
 
 
+def test_the_laptop_waits_for_a_waking_website_and_asks_again_soon(monkeypatch):
+    """Decision 130: a sleeping Render server takes a minute or two to start and bring its data back; the laptop
+    waited 120 s, then 30 minutes, by which time the website was asleep again."""
+    import httpx
+    from app import worker
+    monkeypatch.setattr(worker, "_errors", [0])
+    asked = []
+
+    def slow(url, headers=None, timeout=None):
+        asked.append(timeout)
+        raise httpx.ReadTimeout("timed out")
+    monkeypatch.setattr(worker.httpx, "get", slow)
+    with pytest.raises(httpx.ReadTimeout):
+        worker.work_once("https://elakku.example", "key")
+    assert asked == [worker.WAKE_WAIT] and worker.WAKE_WAIT >= 300
+    assert worker._wait_after(httpx.ReadTimeout("timed out"), 1800) == worker.EVERY  # that ask woke it: soon again
+    assert worker._wait_after(httpx.ReadTimeout("timed out"), worker.EVERY) == 2 * worker.EVERY  # still not: back off
+    assert worker._wait_after(httpx.ConnectError("refused"), 2 * worker.EVERY) == 4 * worker.EVERY
+
+    class Ok:
+        status_code, headers = 200, {"x-elakku-next": "1800"}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {}
+    monkeypatch.setattr(worker.httpx, "get", lambda url, headers=None, timeout=None: Ok())
+    assert not worker.work_once("https://elakku.example", "key") and worker._errors == [0]  # a good answer resets
+    assert worker._wait_after(httpx.ConnectError("refused"), 1800) == 1800  # a first refusal isn't a waking server
+
+
 def test_the_form_filler_works_for_the_online_copy_open_on_this_laptop(monkeypatch):
     from app import worker
 

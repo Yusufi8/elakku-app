@@ -24,6 +24,9 @@ SECRET = "online_extension_key"
 PAIR_SECRET = "online_pair_secret"
 PAIR_HOURS = 24  # as long as the online Elakku keeps a connection request (app/hosted/store.py)
 EVERY = 60  # seconds between asks; a sleeping Render server takes about a minute to wake on the first one
+# How long an ask waits for the website (decision 130): a sleeping Render server first starts (up to a minute), then
+# brings its data back (about 50 s on 30 Dec), then answers. 120 s timed out, and the next ask came 30 minutes later.
+WAKE_WAIT = 300
 
 
 def load() -> dict:
@@ -51,7 +54,7 @@ def connect(url: str, key: str) -> dict:
     url = url.strip().rstrip("/")
     if not url.startswith("https://"):
         raise ValueError("Use the online address starting with https://, e.g. https://your-elakku.onrender.com")
-    r = httpx.get(url + "/api/ping", headers=_headers(key.strip()), timeout=120)
+    r = httpx.get(url + "/api/ping", headers=_headers(key.strip()), timeout=WAKE_WAIT)
     if r.status_code != 200:
         raise ValueError(f"The online Elakku didn't accept that key ({r.status_code}). Copy it again from Account.")
     set_secret(SECRET, key.strip())
@@ -64,7 +67,7 @@ def pair_start(url: str) -> str:
     url = url.strip().rstrip("/")
     if not url.startswith("https://"):
         raise ValueError("Use the online address starting with https://, e.g. https://your-elakku.onrender.com")
-    r = httpx.post(url + "/pair/start", timeout=120)  # a sleeping Render server takes about a minute to wake
+    r = httpx.post(url + "/pair/start", timeout=WAKE_WAIT)  # a sleeping Render server takes a minute or two to wake
     if r.status_code != 200:
         raise ValueError(f"The online Elakku at {url} didn't answer ({r.status_code}). Check the address.")
     d = r.json()
@@ -83,7 +86,7 @@ def pair_claim() -> str:
     if time.time() - p.get("at", 0) > PAIR_HOURS * 3600:
         _end_pair()
         return ""
-    r = httpx.post(p["url"] + "/pair/claim", json={"code": p["code"], "secret": secret}, timeout=120)
+    r = httpx.post(p["url"] + "/pair/claim", json={"code": p["code"], "secret": secret}, timeout=WAKE_WAIT)
     if r.status_code == 404:
         _end_pair()
         return ""
@@ -171,6 +174,7 @@ def _headers(key: str) -> dict:
 
 
 _wait = [EVERY]
+_errors = [0]  # failed asks in a row
 
 
 def _next_wait(said: str | None) -> int:
@@ -180,6 +184,15 @@ def _next_wait(said: str | None) -> int:
         return min(max(int(said), 30), 3600)
     except (TypeError, ValueError):
         return EVERY
+
+
+def _wait_after(e: Exception, wait: int) -> int:
+    """The wait after a failed ask: a minute after a first one that timed out (that ask woke the sleeping website, so
+    it's awake now), else asking less and less often (decision 130)."""
+    _errors[0] += 1
+    if _errors[0] == 1 and isinstance(e, httpx.TimeoutException):
+        return EVERY
+    return _after_error(wait)
 
 
 def _after_error(wait: int) -> int:
@@ -204,8 +217,9 @@ def work_once(url: str, key: str) -> bool:
     """Ask for one task and do it. Returns whether there was one."""
     from . import autoapply
     h = _headers(key)
-    r = httpx.get(url + "/api/worker/next", headers=h, timeout=120)
+    r = httpx.get(url + "/api/worker/next", headers=h, timeout=WAKE_WAIT)
     r.raise_for_status()
+    _errors[0] = 0
     _wait[0] = _next_wait(r.headers.get("x-elakku-next"))
     d = r.json()
     task = d.get("task")
@@ -215,7 +229,7 @@ def work_once(url: str, key: str) -> bool:
         from . import mailer
         log.info("Online Elakku: sending an email for job %s", task["job_id"])
         out = mailer.laptop_send(d.get("email") or {})
-        httpx.post(url + "/api/worker/done", headers=h, timeout=120, json={**out, "task_id": task["id"]})
+        httpx.post(url + "/api/worker/done", headers=h, timeout=WAKE_WAIT, json={**out, "task_id": task["id"]})
         return True
     if task["kind"] == "analyse":  # a second read with this laptop's AI (app/analysis.py)
         from types import SimpleNamespace
@@ -225,7 +239,7 @@ def work_once(url: str, key: str) -> bool:
             out = {"analysis": analysis.read(SimpleNamespace(**d["job"]), {})}
         except RuntimeError as e:
             out = {"error": str(e)}
-        httpx.post(url + "/api/worker/done", headers=h, timeout=120, json={**out, "task_id": task["id"]})
+        httpx.post(url + "/api/worker/done", headers=h, timeout=WAKE_WAIT, json={**out, "task_id": task["id"]})
         return True
     job_url = task["url"]
 
@@ -245,7 +259,7 @@ def work_once(url: str, key: str) -> bool:
                   "blockers": [f"Elakku couldn't open the form ({type(e).__name__}). Try again, or send it by email."],
                   "reasons": [f"the form didn't open ({type(e).__name__})"]}
     picture = result.pop("picture", b"") or b""
-    httpx.post(url + "/api/worker/done", headers=h, timeout=120,
+    httpx.post(url + "/api/worker/done", headers=h, timeout=WAKE_WAIT,
                json={**result, "task_id": task["id"], "picture": base64.b64encode(picture).decode()})
     return True
 
@@ -272,7 +286,7 @@ def start() -> None:
                         pass  # several waiting: one after another
                 except (httpx.HTTPError, ValueError, KeyError) as e:
                     log.warning("Online Elakku: %s", plain_error(e))
-                    _wait[0] = _after_error(_wait[0])
+                    _wait[0] = _wait_after(e, _wait[0])
             waited = 0
             while waited < _wait[0]:  # a minute at a time, so a copy opened on this laptop meanwhile is served soon
                 time.sleep(min(EVERY, _wait[0] - waited))

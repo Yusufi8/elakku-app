@@ -346,7 +346,7 @@ def restore() -> str:
 
     from concurrent.futures import ThreadPoolExecutor
     missing = 0
-    with ThreadPoolExecutor(max_workers=8) as pool:  # a few at a time: one by one took minutes for a thousand CVs
+    with ThreadPoolExecutor(max_workers=16) as pool:  # several at a time: one by one took minutes for a thousand CVs
         for digest, content in pool.map(fetch, places):
             if content is None:
                 missing += len(places[digest])
