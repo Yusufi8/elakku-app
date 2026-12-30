@@ -63,6 +63,10 @@ LEASE_MINUTES = 75  # more than two saves apart (SYNC_MINUTES, 30): a copy that 
 # reach the storage never replaces good snapshots with nothing.
 RESTORED = HOSTED_ROOT / ".sync-restored"
 STARTED = HOSTED_ROOT / ".sync-started"  # the snapshot this copy was started from (RESTORED moves on with each save)
+# Stored files a restore couldn't bring back, {path: digest}: kept listed in the next snapshots, so their stored copy
+# isn't tidied away and the next start tries again (decision 134: before, a failed download was a CV lost for good).
+MISSING = HOSTED_ROOT / ".sync-missing.json"
+RETRY_WAITS = (1, 3)  # seconds before the second and third try of a stored file at restore
 
 
 def enabled() -> bool:
@@ -176,7 +180,23 @@ def _lease_bytes(minutes: int = LEASE_MINUTES, tidied: str = "") -> bytes:
 
 
 def take_lease(r=None) -> None:
-    (r or remote()).put({LEASE: _lease_bytes()}, [])
+    r = r or remote()
+    tidied = _state.get("squashed") or str((lease(r) or {}).get("tidied", ""))  # a fresh process keeps the stored date
+    r.put({LEASE: _lease_bytes(tidied=tidied)}, [])
+
+
+def _budget_for(r) -> bytes | None:
+    """This month's counts to write. Before a process's first write they're merged with the stored ones, the larger
+    kept (decision 134: a failed read at restore made that first write lower them); None when the stored ones can't be
+    read, and then nothing is written."""
+    if _state.get("budget") is None:
+        try:
+            if budget.REMOTE in r.names():
+                budget.adopt(r.get(budget.REMOTE))
+        except Exception as e:
+            log.warning("Free-plan counts not written: the stored ones couldn't be read (%s)", type(e).__name__)
+            return None
+    return budget.dump()
 
 
 def keep_budget(r=None) -> bool:
@@ -184,10 +204,11 @@ def keep_budget(r=None) -> bool:
     spell's hours and traffic would be lost with Render's disk). Only on Render. True when written."""
     if not (budget.on() and enabled()):
         return False
-    data = budget.dump()
-    if data == _state.get("budget"):
+    r = r or remote()
+    data = _budget_for(r)
+    if data is None or data == _state.get("budget"):
         return False
-    (r or remote()).put({budget.REMOTE: data}, [])
+    r.put({budget.REMOTE: data}, [])
     _state["budget"] = data
     return True
 
@@ -195,8 +216,9 @@ def keep_budget(r=None) -> bool:
 def give_up_lease(r=None) -> None:
     """When this copy stops: the lease ends now, if it's still ours."""
     r = r or remote()
-    if (lease(r) or {}).get("holder") == HOLDER:
-        r.put({LEASE: _lease_bytes(0)}, [])
+    d = lease(r) or {}
+    if d.get("holder") == HOLDER:
+        r.put({LEASE: _lease_bytes(0, tidied=_state.get("squashed") or str(d.get("tidied", "")))}, [])
 
 
 # GitHub's daily search asks a laptop copy that holds the data to step aside for it (25 Dec: two of three daily runs
@@ -338,18 +360,22 @@ def restore() -> str:
         places.setdefault(digest, []).append(rel)
 
     def fetch(digest):
-        try:
-            return digest, lock.decrypt(r.get(FILE_PREFIX + digest + FILE_SUFFIX))
-        except Exception as e:  # one lost file must not keep everyone's data from coming back
-            log.warning("Couldn't bring back %s: %s", places[digest][0], e)
-            return digest, None
+        for wait in (0, *RETRY_WAITS):  # a rate limit or a timeout is usually gone a moment later
+            time.sleep(wait)
+            try:
+                return digest, lock.decrypt(r.get(FILE_PREFIX + digest + FILE_SUFFIX))
+            except Exception as e:  # one lost file must not keep everyone's data from coming back
+                why = e
+        log.warning("Couldn't bring back %s: %s", places[digest][0], why)
+        return digest, None
 
     from concurrent.futures import ThreadPoolExecutor
-    missing = 0
+    missing, lost = 0, {}
     with ThreadPoolExecutor(max_workers=16) as pool:  # several at a time: one by one took minutes for a thousand CVs
         for digest, content in pool.map(fetch, places):
             if content is None:
                 missing += len(places[digest])
+                lost.update({rel: digest for rel in places[digest]})
                 continue
             for rel in places[digest]:
                 out = HOSTED_ROOT.joinpath(*Path(rel).parts)
@@ -358,6 +384,11 @@ def restore() -> str:
                 count += 1
     RESTORED.write_text(names[-1])  # what this copy started from: save() checks nobody saved after it
     STARTED.write_text(names[-1])
+    if lost:
+        MISSING.write_text(json.dumps(lost))
+        log.warning("%s stored file(s) couldn't be brought back; they stay listed, so the next start tries again", len(lost))
+    else:
+        MISSING.unlink(missing_ok=True)
     if budget.on():  # this month's free-plan counts (decision 127); extra: the data is back either way
         try:
             if budget.REMOTE in r.names():
@@ -524,6 +555,15 @@ def mark_unchanged() -> None:
     _state["signature"] = signature()
 
 
+def _missing() -> dict[str, str]:
+    try:
+        d = json.loads(MISSING.read_text())
+    except (FileNotFoundError, ValueError):
+        return {}
+    return {k: v for k, v in d.items() if isinstance(k, str) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)
+            and ".." not in Path(k).parts and not k.startswith("/")} if isinstance(d, dict) else {}
+
+
 def snapshot_parts() -> tuple[bytes, dict[str, Path], dict[str, str]]:
     """The snapshot without the big files, those files by the hash of their contents (where each is on this
     server), and the list saying which file goes where."""
@@ -542,6 +582,9 @@ def snapshot_parts() -> tuple[bytes, dict[str, Path], dict[str, str]]:
                 listed[rel.as_posix()] = digest
                 files[digest] = original
                 f.unlink()
+        for rel, digest in _missing().items():  # not brought back at restore: still listed, still stored
+            if rel not in listed and not (HOSTED_ROOT / rel).exists():
+                listed[rel] = digest
         (stage / MANIFEST).write_text(json.dumps(listed))
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             tar.add(stage, arcname="elakku")
@@ -614,13 +657,15 @@ def _save(force: bool) -> str | None:
     tidy = _state["squashed"] != today
     tar, files, listed = snapshot_parts()
     have = set(r.names())
-    send = {name: lock.encrypt(tar), LEASE: _lease_bytes(tidied=today if tidy else "")}
+    send = {name: lock.encrypt(tar), LEASE: _lease_bytes()}  # the last tidy's date: today's only once it's done
     for digest, path in files.items():
         if FILE_PREFIX + digest + FILE_SUFFIX not in have:
             send[FILE_PREFIX + digest + FILE_SUFFIX] = lock.encrypt(path.read_bytes())
     if budget.on():  # this month's free-plan counts go with the save, its own size included (decision 127)
         budget.sent(sum(len(d) for d in send.values()))
-        send[budget.REMOTE] = _state["budget"] = budget.dump()
+        counts = _budget_for(r)
+        if counts is not None:
+            send[budget.REMOTE] = _state["budget"] = counts
     old = [n for n in snapshots(r) if n != name]
     too_old = now - timedelta(days=BACKUP_KEEP)
     keep = [n for n in (old[-(SYNC_KEEP - 1):] if SYNC_KEEP > 1 else []) if _when(n) >= too_old]
@@ -641,6 +686,7 @@ def _save(force: bool) -> str | None:
         _state["needs"] = {n: _state["needs"][n] for n in keep + [name]}
         r.squash()
         _state["squashed"] = today
+        r.put({LEASE: _lease_bytes()}, [])  # done: a cold start today won't tidy again (decision 134)
     size = sum(len(d) for d in send.values())
     new = sum(1 for n in send if n.startswith(FILE_PREFIX))
     log.info("Saved %s (%s KB sent, %s new file(s)) to %s", name, size // 1024, new, where_to(SYNC_REMOTE)[0])

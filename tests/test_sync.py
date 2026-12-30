@@ -21,6 +21,8 @@ def server(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "STORE_PATH", root / "gateway.db")
     monkeypatch.setattr(jobs, "USERS_DIR", root / "users")
     monkeypatch.setattr(sync, "RESTORED", root / ".sync-restored")
+    monkeypatch.setattr(sync, "MISSING", root / ".sync-missing.json")
+    monkeypatch.setattr(sync, "RETRY_WAITS", (0, 0))
     monkeypatch.setattr(sync, "SYNC_REMOTE", f"folder:{storage}")
     monkeypatch.setattr(sync, "SYNC_KEY", KEY)
     monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})
@@ -571,6 +573,104 @@ def test_a_save_lists_the_storage_once(server, monkeypatch):
     (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
     assert sync.save()
     assert len(listed) == 1
+
+
+def test_a_cv_that_fails_to_come_back_stays_stored_and_returns_later(server, monkeypatch):
+    """Decision 134 (independent review): a stored file whose download failed at restore dropped out of the next
+    snapshots, and the daily tidy then deleted its stored copy: the CV was gone for good."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    (blob,) = [p.name for p in storage.iterdir() if p.name.startswith(sync.FILE_PREFIX)]
+    wipe(root)
+    real_get = sync.FolderRemote.get
+
+    def refused(self, name):
+        if name == blob:
+            raise OSError("429 Too Many Requests")
+        return real_get(self, name)
+    monkeypatch.setattr(sync.FolderRemote, "get", refused)
+    assert "1 file(s) couldn't be found" in sync.restore()
+    assert not (root / "users" / "1" / "output" / "cv.pdf").exists() and sync.MISSING.exists()
+    monkeypatch.setattr(sync.FolderRemote, "get", real_get)
+    monkeypatch.setattr(sync, "SYNC_KEEP", 2)
+    for day in range(1, 7):  # six days of saves, each with the daily tidy
+        sync._state["squashed"] = f"2026-12-0{day}"
+        (root / "users" / "1" / "data" / "master_profile.json").write_text(f'{{"name": "Asha {day}"}}')
+        assert sync.save()
+    assert (storage / blob).exists()  # still stored
+    wipe(root)
+    sync.restore()  # a later start: it comes back
+    assert (root / "users" / "1" / "output" / "cv.pdf").read_bytes() == b"%PDF-1.7 Asha's CV"
+    assert not sync.MISSING.exists()
+
+
+def test_a_download_that_fails_once_is_tried_again(server, monkeypatch):
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    wipe(root)
+    real_get, tries = sync.FolderRemote.get, []
+
+    def once(self, name):
+        if name.startswith(sync.FILE_PREFIX) and not tries:
+            tries.append(name)
+            raise OSError("timed out")
+        return real_get(self, name)
+    monkeypatch.setattr(sync.FolderRemote, "get", once)
+    assert "couldn't" not in sync.restore() and tries
+    assert (root / "users" / "1" / "output" / "cv.pdf").exists() and not sync.MISSING.exists()
+
+
+def test_a_failed_budget_read_never_lowers_the_stored_counts(server, render_budget, monkeypatch):
+    """Decision 134: a failed read of budget.json at restore let the process count from zero and lower the stored
+    counts with its first write, so the slow-down near the limit might never start."""
+    import json
+    budget, (root, storage) = render_budget, server
+    sync.restore()
+    fill(root)
+    budget.tick(600)
+    sync.save()
+    wipe(root)
+    monkeypatch.setattr(budget, "_mem", {})
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})  # a fresh container
+    real_get = sync.FolderRemote.get
+
+    def no_counts(self, name):
+        if name == budget.REMOTE:
+            raise OSError("timed out")
+        return real_get(self, name)
+    monkeypatch.setattr(sync.FolderRemote, "get", no_counts)
+    sync.restore()
+    budget.tick(1)
+    assert not sync.keep_budget()  # still unreadable: nothing written
+    assert json.loads((storage / budget.REMOTE).read_text())["minutes"] == 600
+    monkeypatch.setattr(sync.FolderRemote, "get", real_get)
+    assert sync.keep_budget()  # readable again: merged, the larger kept
+    assert json.loads((storage / budget.REMOTE).read_text())["minutes"] >= 600
+
+
+def test_a_tidy_that_fails_is_tried_again(server, monkeypatch):
+    """Decision 134: the lease said "tidied today" before the tidy ran, so one cut off wasn't tried again that day."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    calls = []
+
+    def cut_off(self):
+        calls.append("cut off")
+        raise OSError("killed")
+    monkeypatch.setattr(sync.FolderRemote, "squash", cut_off)
+    with pytest.raises(OSError):
+        sync.save()
+    assert (storage / sync.LEASE).exists() and sync.lease()["tidied"] == ""  # the snapshot is saved, the tidy isn't done
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})  # a cold start, the same day
+    monkeypatch.setattr(sync.FolderRemote, "squash", lambda self: calls.append("done"))
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    assert sync.save()
+    assert calls == ["cut off", "done"] and sync.lease()["tidied"] == sync._state["squashed"] != ""
 
 
 def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):
