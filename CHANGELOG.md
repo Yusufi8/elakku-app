@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.20 (30 December 2026)
+
+- **Dragging a job to another column on the Applications board works again on a computer**, and the browser tab
+  reads "Applications · Elakku" (the board's script had ended up inside the page title, so it never ran). Found in a
+  check of every page at phone and laptop size, light and dark.
+
 ## 1.6.19 (30 December 2026)
 
 - **Applications you make on Shine are tracked.** Shine's "Your application for …" email was taken for a job alert;

@@ -86,3 +86,19 @@ def test_every_page_opens_with_a_job_and_its_cv(site):
     paths = pages() + [f"/jobs/{jid}", f"/jobs/{jid}/prep", f"/jobs/{jid}/approve", f"/cv/{vid}", f"/cv/{vid}/edit",
                        f"/cv/{vid}/preview", f"/cv/{vid}/tailor"]
     assert not broken(client, paths)
+
+
+def test_no_page_puts_markup_in_its_title(site):
+    """Decision 138: the Applications page had its board script inside <title>, where a browser reads it as text: the
+    tab showed "<script …" and dragging a job to another column did nothing (found 30 Dec in a phone-size QA pass)."""
+    import re
+    client, _ = site
+    bad = []
+    for p in pages() + [f"/welcome?step={i}" for i in range(1, 7)]:
+        r = client.get(p, follow_redirects=False)
+        m = re.search(r"<title[^>]*>(.*?)</title>", r.text, re.S) if r.status_code == 200 else None
+        if m and "<" in m.group(1):
+            bad.append(f"{p}: {m.group(1).strip()[:80]}")
+    assert not bad, bad
+    page = client.get("/tracker").text
+    assert '<script src="/static/board.js' in page.split("</title>", 1)[1]  # the board script really loads
