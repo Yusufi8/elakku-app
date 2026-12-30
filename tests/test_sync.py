@@ -396,6 +396,25 @@ def test_an_imports_old_copies_travel_once_and_come_back(server, monkeypatch):
         assert c.execute("SELECT title FROM jobs").fetchall() == [("Old job",)]
 
 
+def test_a_file_stored_once_is_fetched_once_however_often_it_is_listed(server, monkeypatch):
+    """Decision 126: on 30 Dec 1218 listed files were 637 stored ones; each cold start on Render fetched 581 twice."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    for folder in ("before-import-20261126-173522", "before-import-20261126-173524"):
+        (root / "users" / "1" / folder / "output").mkdir(parents=True)
+        (root / "users" / "1" / folder / "output" / "cv.pdf").write_bytes(b"%PDF-1.7 Asha's CV")  # the same CV again
+    sync.save()
+    wipe(root)
+    asked = []
+    real_get = sync.FolderRemote.get
+    monkeypatch.setattr(sync.FolderRemote, "get", lambda self, name: (asked.append(name), real_get(self, name))[1])
+    assert sync.restore().startswith("Restored 7 file(s)")
+    assert len([n for n in asked if n.startswith(sync.FILE_PREFIX)]) == 1  # three places, one fetch
+    for folder in ("output", "before-import-20261126-173522/output", "before-import-20261126-173524/output"):
+        assert (root / "users" / "1" / folder / "cv.pdf").read_bytes() == b"%PDF-1.7 Asha's CV"
+
+
 def test_a_save_counts_in_the_free_plans_traffic_on_render(server, monkeypatch):
     from app.hosted import budget
     root, storage = server

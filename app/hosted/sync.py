@@ -316,25 +316,29 @@ def restore() -> str:
     wanted = [(rel, digest) for rel, digest in listed.items()  # the CVs and pictures, each stored once
               if ".." not in Path(rel).parts and not rel.startswith("/") and re.fullmatch(r"[0-9a-f]{64}", digest)]
 
-    def fetch(item):
-        rel, digest = item
+    places: dict[str, list[str]] = {}  # each stored file fetched once, written wherever it's listed (30 Dec: 1218
+    for rel, digest in wanted:  # listed files were 637 stored ones, so every cold start fetched 581 twice)
+        places.setdefault(digest, []).append(rel)
+
+    def fetch(digest):
         try:
-            return rel, lock.decrypt(r.get(FILE_PREFIX + digest + FILE_SUFFIX))
+            return digest, lock.decrypt(r.get(FILE_PREFIX + digest + FILE_SUFFIX))
         except Exception as e:  # one lost file must not keep everyone's data from coming back
-            log.warning("Couldn't bring back %s: %s", rel, e)
-            return rel, None
+            log.warning("Couldn't bring back %s: %s", places[digest][0], e)
+            return digest, None
 
     from concurrent.futures import ThreadPoolExecutor
     missing = 0
     with ThreadPoolExecutor(max_workers=8) as pool:  # a few at a time: one by one took minutes for a thousand CVs
-        for rel, content in pool.map(fetch, wanted):
+        for digest, content in pool.map(fetch, places):
             if content is None:
-                missing += 1
+                missing += len(places[digest])
                 continue
-            out = HOSTED_ROOT.joinpath(*Path(rel).parts)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(content)
-            count += 1
+            for rel in places[digest]:
+                out = HOSTED_ROOT.joinpath(*Path(rel).parts)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(content)
+                count += 1
     RESTORED.write_text(names[-1])  # what this copy started from: save() checks nobody saved after it
     STARTED.write_text(names[-1])
     return f"Restored {count} file(s) from {names[-1]}." + (f" {missing} file(s) couldn't be found." if missing else "")

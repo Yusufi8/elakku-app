@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.10 (30 December 2026)
+
+- **The online Elakku wakes up faster** after a quiet spell: when it brings your data back, a CV stored in several
+  places is fetched once instead of once per place (about half as many downloads).
+
 ## 1.6.9 (30 December 2026)
 
 - **The online copy's saves are half the size.** The old copies kept when you bring in a laptop backup are now stored
