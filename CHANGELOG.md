@@ -3,6 +3,13 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.8 (30 December 2026)
+
+- **A job site that turns Elakku away is now said, not hidden.** When every page a site was asked for fails (it
+  refuses automatic visits, or doesn't answer), the search counts that site as failed; if it happens twice in a row,
+  your morning message and the Today page say which site and why. Before, it looked like a quiet day with no new jobs
+  there.
+
 ## 1.6.7 (29 December 2026)
 
 - **Your online Elakku searches by itself.** It used to wait for GitHub to wake it each morning; now it starts the

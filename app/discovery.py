@@ -15,7 +15,11 @@ from .extract import parse_experience
 from .profile import experience_years, load_profile
 from .services import add_job, apply_extraction, note_repost, rescore, verify_link
 from .sources import RawJob, alerts, ats, cutshort, jooble, odoo_partners, remote_boards, shine
-from .sources.fetch import Blocked
+from .sources.fetch import Blocked, pages, pages_reset
+
+
+class SourceDown(Exception):
+    """Every page a source asked for failed (decision 123): reported as a failed source, not as "0 listings"."""
 
 CONFIG_PATH = DATA_DIR / "sources.json"
 DEFAULT_CONFIG = {
@@ -294,12 +298,20 @@ def run_discovery(trigger: str = "manual", only: list[str] | None = None) -> int
             if not src_cfg.get("enabled") or (only is not None and key not in only):
                 continue
             started = datetime.now()
+            pages_reset()
             try:
                 found = fetch(src_cfg)
+                p = pages()
+                if not found and p["failed"] and not p["ok"]:
+                    raise SourceDown(f"all {p['failed']} page(s) failed, the last with {p['last']}")
                 raws += found
-                lines.append(f"{key}: {len(found)} listings in {(datetime.now() - started).seconds}s")
+                some = f" ({p['failed']} of {p['ok'] + p['failed']} pages failed)" if p["failed"] else ""
+                lines.append(f"{key}: {len(found)} listings in {(datetime.now() - started).seconds}s{some}")
             except Exception as e:  # a broken source is reported, the others still run
-                log.exception("Source %s failed", key)
+                if isinstance(e, SourceDown):
+                    log.warning("Source %s failed: %s", key, e)
+                else:
+                    log.exception("Source %s failed", key)
                 lines.append(f"{key}: FAILED ({type(e).__name__}: {e})")
                 stats[key] = {"error": f"{type(e).__name__}: {e}"}
         run.added = _ingest(db, raws, cfg, stats, DETAILS, verify=True)
@@ -405,6 +417,13 @@ def plain_failure(err: str) -> str:
         return "the site didn't answer in time"
     if kind == "Blocked":
         return "the site refused automatic visits"
+    if kind == "SourceDown":  # every page failed: "all 6 page(s) failed, the last with HTTP 403 for https://..."
+        code = re.search(r"\bHTTP (\d{3})\b", err)
+        if code and code[1] in ("401", "403", "429"):
+            return "the site refused automatic visits"
+        if code:
+            return f"the site answered {code[1]}"
+        return "the site didn't answer in time" if "Timeout" in err or "timed out" in err else "couldn't reach the site"
     if kind in ("ConnectError", "ConnectionError", "RemoteProtocolError"):
         return "couldn't reach the site"
     m = re.search(r"\b(4\d\d|5\d\d)\b", err) if kind == "HTTPStatusError" else None

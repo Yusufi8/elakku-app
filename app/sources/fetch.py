@@ -29,6 +29,31 @@ _robots: dict = {}
 _denied_at: dict[str, float] = {}
 _last: dict[str, float] = {}
 _lock = threading.Lock()
+# What the current source's pages did, so a source whose every page failed is reported as failed, not as "0 listings"
+# (30 Dec: Shine answered 403 to every search page and the run said "shine: 0 listings", like a quiet day).
+_pages = {"ok": 0, "failed": 0, "last": ""}
+
+
+def pages_reset() -> None:
+    """Start counting pages afresh (before each source)."""
+    with _lock:
+        _pages.update(ok=0, failed=0, last="")
+
+
+def pages() -> dict:
+    """{"ok", "failed", "last"}: pages that came back, pages that failed, and why the last one failed."""
+    with _lock:
+        return dict(_pages)
+
+
+def _count(why: str = "") -> None:
+    """One page: worked when `why` is empty, else failed for that reason."""
+    with _lock:
+        if why:
+            _pages["failed"] += 1
+            _pages["last"] = why
+        else:
+            _pages["ok"] += 1
 
 
 class Robots:
@@ -186,10 +211,13 @@ def get(url: str, *, accept_json: bool = False, timeout: float | None = None) ->
                     timeout=timeout, max_bytes=MAX_BYTES * 6 if accept_json else MAX_BYTES)
     except (OSError, ValueError, http.client.HTTPException) as e:  # InvalidURL etc. are HTTPException, not OSError
         log.warning("Fetch failed %s: %s", url, type(e).__name__)
+        _count(f"{type(e).__name__} for {url}")
         return None
     if r.status_code >= 400:
         log.info("HTTP %s for %s", r.status_code, url)
+        _count(f"HTTP {r.status_code} for {url}")
         return None
+    _count()
     return r
 
 
@@ -205,8 +233,11 @@ def post_json(url: str, body: dict, *, shown: str = "", timeout: float | None = 
         r = request(url, accept="application/json", timeout=timeout, max_bytes=MAX_BYTES, body=body)
     except (OSError, ValueError, http.client.HTTPException) as e:
         log.warning("Fetch failed %s: %s", shown, type(e).__name__)
+        _count(f"{type(e).__name__} for {shown}")
         return None
     if r.status_code >= 400:
         log.info("HTTP %s for %s", r.status_code, shown)
+        _count(f"HTTP {r.status_code} for {shown}")  # the shown address: the real one may carry a key
         return None
+    _count()
     return r
