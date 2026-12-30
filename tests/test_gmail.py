@@ -289,3 +289,15 @@ def test_alert_headers_are_not_jobs():
     assert not looks_like_job(RawJob(title="2 new techno functional consultant vacancies in Chennai, Tamil Nadu",
                                      company="These jobs match your saved job alert", url="https://x", source="s"))
     assert looks_like_job(RawJob(title="Odoo Developer", company="Acme", url="https://x", source="s"))
+
+
+def test_a_job_sites_own_application_confirmation_counts_as_applied():
+    """Decision 137: Shine's "Your application for <job> | <company>" was filed as a job alert, so an application
+    made on Shine wasn't tracked. Only from a job site, and never over a rejection or an interview."""
+    from app.connectors.mailparse import classify
+    site, links = "Shine <jobsalert@jobsalert.shine.com>", " https://www.shine.com/a https://www.shine.com/b https://www.shine.com/c"
+    assert classify(site, "Your application for Odoo / Python Developer | ERPNext", "Hi" + links) == "applied"
+    assert classify(site, "Your application for Odoo Developer", "Unfortunately we will not move forward" + links) == "rejected"
+    assert classify(site, "Your application for Odoo Developer", "Share your availability for an interview" + links) != "applied"
+    assert classify("HR <hr@acme.example>", "Your application for Odoo Developer", "We'd like to invite you to an interview") == "interview"
+    assert classify(site, "New jobs for you: Odoo Developer", "job alert" + links) == "alert"

@@ -67,6 +67,11 @@ def is_ats_sender(sender: str) -> bool:
     return any(s in parseaddr(sender)[1].lower() for s in ATS_SENDERS)
 
 
+# A job site's own confirmation of an application you made there ("Your application for Odoo Developer | Acme", Shine):
+# only from a job site, and never when it mentions a rejection or an interview (a company's mail can open the same way).
+SITE_APPLIED = re.compile(r"^\s*your application for\b", re.I)
+
+
 def classify(sender: str, subject: str, text: str) -> str:
     """alert / applied / rejected / interview / other. Order matters: a rejection often mentions the interview."""
     head = f"{subject}\n{text[:3000]}"
@@ -77,6 +82,8 @@ def classify(sender: str, subject: str, text: str) -> str:
         return "applied"
     if REJECTED.search(head):
         return "rejected"
+    if platform and SITE_APPLIED.search(subject) and not INTERVIEW.search(head):  # decision 137
+        return "applied"
     if platform and (ALERT.search(subject) or ALERT.search(text[:500])):
         return "alert"
     if INTERVIEW.search(head) and not platform:  # portals mention 'interview' in tips and ads

@@ -3,6 +3,12 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.19 (30 December 2026)
+
+- **Applications you make on Shine are tracked.** Shine's "Your application for …" email was taken for a job alert;
+  Elakku now records it as your application. (Shine's and foundit's job-alert emails are read too, once you turn
+  them on in your account there: the way to keep getting Shine's jobs now that its search pages turn Elakku away.)
+
 ## 1.6.18 (30 December 2026)
 
 - A job link you paste while a search is running no longer affects that search's report on which job sites answered.
