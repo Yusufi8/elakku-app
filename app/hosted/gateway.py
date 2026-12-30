@@ -152,6 +152,7 @@ async def lifespan(app):
     if sync.enabled():
         try:
             sync.save()
+            sync.keep_budget()  # Render: a quiet spell's hours and traffic, when no save carried them (decision 127)
             if sync.HOLDER != sync.MAIN:
                 sync.give_up_lease()  # a laptop copy closing: GitHub's daily run may search again
         except Exception:

@@ -33,7 +33,8 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from ..config import log
 from .config import BACKUP_KEEP, HOSTED_ROOT, STORE_PATH, SYNC_KEEP, SYNC_KEY, SYNC_REMOTE, SYNC_TOKEN
-from .jobs import stage_all, user_files
+from . import budget
+from .jobs import SERVER_FILES, stage_all, user_files
 
 PREFIX, SUFFIX = "snapshot-", ".tar.gz.locked"
 FILE_PREFIX, FILE_SUFFIX = "file-", ".locked"  # one CV, letter or picture, named by the SHA-256 of its contents
@@ -173,6 +174,19 @@ def _lease_bytes(minutes: int = LEASE_MINUTES) -> bytes:
 
 def take_lease(r=None) -> None:
     (r or remote()).put({LEASE: _lease_bytes()}, [])
+
+
+def keep_budget(r=None) -> bool:
+    """On shutdown: this month's free-plan counts into the storage when they changed since the last save (a quiet
+    spell's hours and traffic would be lost with Render's disk). Only on Render. True when written."""
+    if not (budget.on() and enabled()):
+        return False
+    data = budget.dump()
+    if data == _state.get("budget"):
+        return False
+    (r or remote()).put({budget.REMOTE: data}, [])
+    _state["budget"] = data
+    return True
 
 
 def give_up_lease(r=None) -> None:
@@ -341,6 +355,12 @@ def restore() -> str:
                 count += 1
     RESTORED.write_text(names[-1])  # what this copy started from: save() checks nobody saved after it
     STARTED.write_text(names[-1])
+    if budget.on():  # this month's free-plan counts (decision 127); extra: the data is back either way
+        try:
+            if budget.REMOTE in r.names():
+                budget.adopt(r.get(budget.REMOTE))
+        except Exception as e:
+            log.warning("Free-plan counts not brought back: %s", type(e).__name__)
     return f"Restored {count} file(s) from {names[-1]}." + (f" {missing} file(s) couldn't be found." if missing else "")
 
 
@@ -351,7 +371,8 @@ _state = {"signature": None, "squashed": "", "saved": ""}
 
 def signature() -> tuple:
     """Changes whenever any file that goes into a snapshot changes."""
-    files = [f for f in [STORE_PATH, *HOSTED_ROOT.glob("*.key")] if f.exists()] + [f for f, _ in user_files()]
+    files = [f for f in [STORE_PATH, *HOSTED_ROOT.glob("*.key"), *(HOSTED_ROOT / n for n in SERVER_FILES)]
+             if f.exists()] + [f for f, _ in user_files()]
     stats = [(str(f), f.stat()) for f in files]
     return tuple(sorted((name, s.st_size, s.st_mtime_ns) for name, s in stats))
 
@@ -540,6 +561,9 @@ def _save(force: bool) -> str | None:
     for digest, path in files.items():
         if FILE_PREFIX + digest + FILE_SUFFIX not in have:
             send[FILE_PREFIX + digest + FILE_SUFFIX] = lock.encrypt(path.read_bytes())
+    if budget.on():  # this month's free-plan counts go with the save, its own size included (decision 127)
+        budget.sent(sum(len(d) for d in send.values()))
+        send[budget.REMOTE] = _state["budget"] = budget.dump()
     old = [n for n in snapshots(r) if n != name]
     too_old = now - timedelta(days=BACKUP_KEEP)
     keep = [n for n in (old[-(SYNC_KEEP - 1):] if SYNC_KEEP > 1 else []) if _when(n) >= too_old]
@@ -561,7 +585,6 @@ def _save(force: bool) -> str | None:
         r.squash()
         _state["squashed"] = f"{now:%Y-%m-%d}"
     size = sum(len(d) for d in send.values())
-    from . import budget
-    budget.sent(size)  # the free plan's traffic: a save is the biggest thing the server sends (decision 124)
-    log.info("Saved %s (%s KB sent, %s new file(s)) to %s", name, size // 1024, len(send) - 2, where_to(SYNC_REMOTE)[0])
+    new = sum(1 for n in send if n.startswith(FILE_PREFIX))
+    log.info("Saved %s (%s KB sent, %s new file(s)) to %s", name, size // 1024, new, where_to(SYNC_REMOTE)[0])
     return name

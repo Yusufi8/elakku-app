@@ -44,6 +44,34 @@ def save() -> None:
         PATH.write_text(json.dumps(_state()))
 
 
+# Render's free plan starts every wake-up on an empty disk, so the counts also live in the storage, next to the lease
+# (decision 127: before, each cold start began the month at zero and the slow-down could never fire there).
+REMOTE = "budget.json"
+
+
+def dump() -> bytes:
+    """This month's counts, for the storage."""
+    with _lock:
+        return json.dumps(_state()).encode()
+
+
+def adopt(data: bytes) -> None:
+    """This month's counts as the storage had them; the larger of those and any here. Last month's are ignored."""
+    try:
+        d = json.loads(data)
+    except (ValueError, TypeError):
+        return
+    if not isinstance(d, dict) or d.get("month") != _month():
+        return
+    with _lock:
+        s = _state()
+        s["minutes"] = max(s.get("minutes", 0), int(d.get("minutes") or 0))
+        s["bytes"] = max(s.get("bytes", 0), int(d.get("bytes") or 0))
+        s["warned"] = bool(s.get("warned") or d.get("warned"))
+        PATH.parent.mkdir(parents=True, exist_ok=True)
+        PATH.write_text(json.dumps(s))
+
+
 def sent(n: int) -> None:
     """Bytes the server sent in a response."""
     if n > 0 and on():

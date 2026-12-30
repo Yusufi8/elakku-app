@@ -433,6 +433,71 @@ def test_a_save_counts_in_the_free_plans_traffic_on_render(server, monkeypatch):
     assert budget._state()["bytes"] >= newest.stat().st_size
 
 
+def test_the_weekly_exports_date_survives_a_restart(server):
+    """Decision 127: training.json wasn't saved, so every start ran the "weekly" training export again."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    (root / "training.json").write_text('{"at": 1798600000}')
+    sync.save()
+    wipe(root)
+    sync.restore()
+    assert (root / "training.json").read_text() == '{"at": 1798600000}'
+    sync.mark_unchanged()
+    (root / "training.json").write_text('{"at": 1799200000}')  # a week later
+    assert sync.save()  # its change is saved
+
+
+@pytest.fixture
+def render_budget(server, monkeypatch):
+    from app.hosted import budget
+    root, storage = server
+    monkeypatch.setattr(budget, "_mem", {})
+    monkeypatch.setattr(budget, "PATH", root / "budget.json")
+    monkeypatch.setenv("RENDER", "true")
+    return budget
+
+
+def test_the_free_plans_counts_survive_renders_empty_disk(server, render_budget, monkeypatch):
+    """Decision 127: Render starts each wake-up on an empty disk, so each cold start began the month's count at zero
+    and the slow-down at 70% could never fire."""
+    budget, (root, storage) = render_budget, server
+    sync.restore()
+    fill(root)
+    budget.tick(90)
+    budget.sent(3_000_000_000)
+    sync.save()
+    assert (storage / budget.REMOTE).exists()
+    assert not sync.keep_budget()  # the save carried them: nothing more to write on shutdown
+    wipe(root)
+    monkeypatch.setattr(budget, "_mem", {})  # a fresh container
+    sync.restore()
+    u = budget.usage()
+    assert u["hours"] == 1.5 and u["gb"] >= 3.0 and u["level"] >= 0.6
+    sync.mark_unchanged()
+    budget.tick(20)
+    budget.save()  # written every 5 minutes: on its own it makes no new snapshot
+    assert sync.save() is None
+    assert sync.keep_budget() and not sync.keep_budget()  # on shutdown, once, only when it changed
+    monkeypatch.setattr(budget, "_mem", {})
+    budget.PATH.unlink()
+    budget.adopt((storage / budget.REMOTE).read_bytes())
+    assert budget.usage()["hours"] == round(110 / 60, 1)
+
+
+def test_last_months_counts_are_not_brought_back_and_a_laptop_never_writes_them(server, render_budget, monkeypatch):
+    import json
+    budget, (root, storage) = render_budget, server
+    budget.adopt(json.dumps({"month": "2026-11", "minutes": 40000, "bytes": 4_900_000_000, "warned": True}).encode())
+    assert budget.usage()["hours"] == 0 and not budget.usage()["warned"]
+    budget.adopt(b"not json")
+    monkeypatch.delenv("RENDER")
+    sync.restore()
+    fill(root)
+    sync.save()
+    assert not (storage / budget.REMOTE).exists() and not sync.keep_budget()
+
+
 def test_stored_files_no_snapshot_needs_are_removed_once_a_day(server, monkeypatch):
     root, storage = server
     sync.restore()

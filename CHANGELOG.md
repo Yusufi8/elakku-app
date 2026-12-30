@@ -3,6 +3,13 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.11 (30 December 2026)
+
+- **The online Elakku keeps count of the free plan's allowance across its naps.** Render's free plan starts it afresh
+  after every quiet spell, and each time the month's count of hours and traffic began at zero, so its slow-down near
+  the limit could never start. The count is now kept with your data. The weekly training export also runs once a week
+  again, not after every start.
+
 ## 1.6.10 (30 December 2026)
 
 - **The online Elakku wakes up faster** after a quiet spell: when it brings your data back, a CV stored in several

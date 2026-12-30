@@ -150,6 +150,11 @@ def user_files():
             yield f, rel
 
 
+# The server's own small state files kept with the accounts (decision 127): when the weekly training export last ran.
+# (This month's free-plan counts, budget.json, are kept in the storage on their own: they change every few minutes.)
+SERVER_FILES = ("training.json",)
+
+
 def stage_all(stage: Path) -> None:
     """Copy all accounts (sign-in file, server keys, every workspace) into `stage`, databases copied safely."""
     stage.mkdir(parents=True, exist_ok=True)
@@ -157,6 +162,9 @@ def stage_all(stage: Path) -> None:
         _copy_db(STORE_PATH, stage / "gateway.db")
     for f in HOSTED_ROOT.glob("*.key"):
         shutil.copy2(f, stage / f.name)
+    for name in SERVER_FILES:
+        if (HOSTED_ROOT / name).exists():
+            shutil.copy2(HOSTED_ROOT / name, stage / name)
     for f, rel in user_files():
         out = stage / "users" / rel
         if f.suffix == ".db":
