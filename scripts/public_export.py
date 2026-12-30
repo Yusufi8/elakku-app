@@ -28,7 +28,9 @@ PRIVATE = ["docs/HANDOVER.md", "docs/decisions.md", "docs/status-report.md", "do
            # public on 26 Dec before this line; later plans that read the owner's data go here too.
            "docs/plan-2027-01-sprint13.md",
            "docs/plan-2027-01-sprint14.md",  # about the owner's own computers
-           "docs/plan-2027-01-sprint15.md"]  # the owner's waiting CVs
+           "docs/plan-2027-01-sprint15.md",  # the owner's waiting CVs
+           # The memory for the owner's own AI assistants (his accounts, addresses, history): private (30 Dec).
+           "AGENTS.md", "CLAUDE.md", "docs/ASSISTANT-MEMORY.md"]
 
 SECRETS = [r"\bgsk_[A-Za-z0-9]{20,}", r"\bhf_[A-Za-z0-9]{20,}", r"\bsk-or-[A-Za-z0-9-]{20,}", r"\bAIza[0-9A-Za-z_-]{30,}",
            r"\b[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}", r"\bghp_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{30,}",

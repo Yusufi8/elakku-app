@@ -59,7 +59,7 @@ def test_a_snapshot_is_locked_and_comes_back_on_an_empty_server(server):
     fill(root)
     name = sync.save()
     stored = sorted(p.name for p in storage.iterdir() if p.name != sync.LEASE)
-    assert name and sync.snapshots(sync.remote()) == [name] and len(stored) == 2  # the snapshot, and the CV once
+    assert name and sync.snapshots(sync.remote()) == [name] and len(stored) == 3  # the snapshot, the CV once, the list
     for f in stored:
         locked = (storage / f).read_bytes()
         assert b"Asha" not in locked and not locked.startswith((b"\x1f\x8b", b"%PDF"))  # neither can be read
@@ -131,7 +131,7 @@ def test_only_the_newest_snapshots_are_kept_and_none_older_than_a_week(server, m
     sync.RESTORED.touch()
     fill(root)
     new = sync.save()
-    left = sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name != sync.LEASE)
+    left = sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name not in (sync.LEASE, sync.LATEST_LIST))
     assert left == sorted(["README.md", new, f"{sync.PREFIX}{now - timedelta(days=2):{sync.STAMP}}{sync.SUFFIX}",
                            f"{sync.PREFIX}{now - timedelta(days=1):{sync.STAMP}}{sync.SUFFIX}"])
 
@@ -139,7 +139,7 @@ def test_only_the_newest_snapshots_are_kept_and_none_older_than_a_week(server, m
     monkeypatch.setattr(sync, "BACKUP_KEEP", 1)  # a deleted account must leave the storage within BACKUP_KEEP days
     (root / "session_secret.key").write_text("changed")
     newer = sync.save()
-    assert sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name != sync.LEASE) \
+    assert sorted(p.name for p in storage.iterdir() if not p.name.startswith(sync.FILE_PREFIX) and p.name not in (sync.LEASE, sync.LATEST_LIST)) \
         == sorted(["README.md", new, newer])
 
 
@@ -353,7 +353,7 @@ def test_cvs_are_sent_once_and_each_save_sends_only_what_changed(server, monkeyp
     sent = []
     real_put = sync.FolderRemote.put
     monkeypatch.setattr(sync.FolderRemote, "put", lambda self, files, delete: (
-        sent.append(sorted(n for n in files if n != sync.LEASE)), real_put(self, files, delete)))
+        sent.append(sorted(n for n in files if n not in (sync.LEASE, sync.LATEST_LIST))), real_put(self, files, delete)))
     (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
     sync.save()
     assert len(sent) == 1 and len(sent[0]) == 1 and sent[0][0].startswith(sync.PREFIX)  # the snapshot alone
@@ -382,7 +382,7 @@ def test_an_imports_old_copies_travel_once_and_come_back(server, monkeypatch):
     sent = []
     real_put = sync.FolderRemote.put
     monkeypatch.setattr(sync.FolderRemote, "put", lambda self, files, delete: (
-        sent.append(sorted(n for n in files if n != sync.LEASE)), real_put(self, files, delete)))
+        sent.append(sorted(n for n in files if n not in (sync.LEASE, sync.LATEST_LIST))), real_put(self, files, delete)))
     (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
     sync.save()
     assert len(sent) == 1 and len(sent[0]) == 1 and sent[0][0].startswith(sync.PREFIX)  # the snapshot alone
@@ -671,6 +671,66 @@ def test_a_tidy_that_fails_is_tried_again(server, monkeypatch):
     (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
     assert sync.save()
     assert calls == ["cut off", "done"] and sync.lease()["tidied"] == sync._state["squashed"] != ""
+
+
+def _as_the_old_code_on_render(root, storage, saves=6):
+    """What the code Render still runs when it's resumed on 1 Jan 2027 does (git 1295e8d^, before decision 30): it
+    unpacks the newest snapshot but never fetches the stored files, then saves every 5 minutes a snapshot of the folder
+    with no list of stored files, keeping the newest 5 (so ours are pruned)."""
+    import io
+    import tarfile
+    import tempfile
+    from datetime import timedelta
+    from pathlib import Path
+    lock = sync._fernet()
+    newest = sorted(p.name for p in storage.iterdir() if p.name.startswith(sync.PREFIX))[-1]
+    wipe(root)
+    with tarfile.open(fileobj=io.BytesIO(lock.decrypt((storage / newest).read_bytes())), mode="r:gz") as tar:
+        for m in tar.getmembers():
+            if m.isfile() and Path(m.name).parts[1:] != (sync.MANIFEST,):
+                out = root.joinpath(*Path(m.name).parts[1:])
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(tar.extractfile(m).read())
+    when = sync._when(newest)
+    for i in range(1, saves + 1):
+        with sqlite3.connect(root / "users" / "1" / "data" / "elakku.db") as c:  # it re-scores, people tap Approve
+            c.execute("INSERT INTO jobs VALUES (?)", (f"Job seen by the old code {i}",))
+        buf = io.BytesIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp) / "elakku"
+            jobs.stage_all(stage)
+            with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+                tar.add(stage, arcname="elakku")
+        name = f"{sync.PREFIX}{when + timedelta(minutes=5 * i):{sync.STAMP}}{sync.SUFFIX}"
+        (storage / name).write_bytes(lock.encrypt(buf.getvalue()))
+        for old in sorted(p.name for p in storage.iterdir() if p.name.startswith(sync.PREFIX))[:-5]:
+            (storage / old).unlink()
+
+
+def test_the_old_render_code_on_1_january_cant_lose_the_stored_cvs(server, monkeypatch):
+    """Decision 139: Resume on 1 Jan starts the code Render had before 22 Dec. Its snapshots have no list of stored
+    files and push ours out within about 25 minutes; the new code then restored no CVs, and its daily tidy read "no
+    list" as "needs nothing" and would have deleted every stored CV."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    sync.save()
+    (blob,) = [p.name for p in storage.iterdir() if p.name.startswith(sync.FILE_PREFIX)]
+    assert (storage / sync.LATEST_LIST).exists()
+    _as_the_old_code_on_render(root, storage)
+    assert all(sync._listed_in(sync.remote(), n, sync._fernet()) is None for n in sync.snapshots(sync.remote()))
+    wipe(root)  # Manual Deploy: the new code starts on an empty disk
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})
+    sync.restore()
+    assert (root / "users" / "1" / "output" / "cv.pdf").read_bytes() == b"%PDF-1.7 Asha's CV"  # the CV is back
+    with sqlite3.connect(root / "users" / "1" / "data" / "elakku.db") as c:  # and the old code's last changes too
+        assert ("Job seen by the old code 6",) in c.execute("SELECT title FROM jobs").fetchall()
+    sync._state["squashed"] = "2026-12-01"  # the day's first save tidies
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    assert sync.save()
+    assert (storage / blob).exists()  # nothing removed while snapshots without a list are kept
+    _, _, listed = sync.snapshot_parts()
+    assert "users/1/output/cv.pdf" in listed  # our next snapshots list it again
 
 
 def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):

@@ -3,6 +3,14 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.21 (30 December 2026)
+
+- **Your CVs are safe when the online Elakku comes back on 1 January.** Render still has an older Elakku from before
+  22 December, and Resume starts that one for a few minutes until the new one is deployed. That older version doesn't
+  know where your CVs are stored, and could have left the new one unable to find them, or even clearing them away. Now
+  every save also keeps the list of your stored files on its own, the new Elakku uses it to bring every CV back, and
+  it never clears a stored file while it's unsure.
+
 ## 1.6.20 (30 December 2026)
 
 - **Dragging a job to another column on the Applications board works again on a computer**, and the browser tab

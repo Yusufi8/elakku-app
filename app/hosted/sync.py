@@ -49,6 +49,10 @@ def stored_apart(rel: Path) -> bool:
         return False
     return (rel.suffix.lower() in BIG and "output" in parts) or parts[2].startswith("before-import-")
 MANIFEST = "files.json"
+# The newest snapshot's list of stored files, also kept on its own in the storage (decision 139): the old code Render
+# still runs when it's resumed on 1 Jan 2027 saves snapshots without a list and prunes ours; with this, a restore still
+# finds every stored CV, and the old code (which only ever deletes snapshots) leaves it alone.
+LATEST_LIST = "files-latest.json.locked"
 STAMP = "%Y%m%d-%H%M%S-%f"
 # Which copy writes the data now: the server (Render, or any host), GitHub's daily run while the server is suspended,
 # or the online version run on the owner's laptop (`./online-here.sh`). Each writes lease.json with every save and
@@ -337,14 +341,14 @@ def restore() -> str:
         data = lock.decrypt(r.get(names[-1]))
     except InvalidToken:
         raise ValueError(f"{names[-1]} can't be opened with this ELAKKU_SYNC_KEY: it was locked with another key")
-    count, listed = 0, {}
+    count, listed, had_list = 0, {}, False
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         for m in tar.getmembers():
             parts = Path(m.name).parts
             if not m.isfile() or len(parts) < 2 or parts[0] not in ("elakku", "jobpilot") or ".." in parts or m.name.startswith("/"):
                 continue
             if parts[1:] == (MANIFEST,):
-                listed = json.loads(tar.extractfile(m).read())
+                listed, had_list = json.loads(tar.extractfile(m).read()), True
                 continue
             out = HOSTED_ROOT.joinpath(*parts[1:])
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -352,6 +356,14 @@ def restore() -> str:
                 shutil.copyfileobj(src, dst)
             out.chmod(0o600 if out.suffix == ".key" else 0o644)
             count += 1
+    if not had_list and LATEST_LIST in r.names():  # a snapshot saved by an older Elakku (no list): use the last one
+        try:
+            listed = {rel: d for rel, d in json.loads(lock.decrypt(r.get(LATEST_LIST))).items()
+                      if not HOSTED_ROOT.joinpath(*Path(rel).parts).exists()}  # only what the snapshot didn't carry
+            log.warning("%s has no list of stored files (saved by an older Elakku); using the last list: %s file(s)",
+                        names[-1], len(listed))
+        except Exception as e:  # the snapshot itself is back either way
+            log.warning("The last list of stored files couldn't be read: %s", type(e).__name__)
     wanted = [(rel, digest) for rel, digest in listed.items()  # the CVs and pictures, each stored once
               if ".." not in Path(rel).parts and not rel.startswith("/") and re.fullmatch(r"[0-9a-f]{64}", digest)]
 
@@ -597,8 +609,8 @@ def _listed_in(r, name: str, lock: Fernet) -> set[str] | None:
         with tarfile.open(fileobj=io.BytesIO(lock.decrypt(r.get(name))), mode="r:gz") as tar:
             try:
                 return set(json.loads(tar.extractfile("elakku/" + MANIFEST).read()).values())
-            except KeyError:  # a snapshot from before files were stored once
-                return set()
+            except KeyError:  # no list: an older Elakku saved it (decision 139). Unknown, so nothing is removed
+                return None
     except (InvalidToken, tarfile.TarError, OSError, ValueError) as e:
         log.warning("Couldn't read %s to tidy the stored files: %s", name, e)
         return None
@@ -657,7 +669,8 @@ def _save(force: bool) -> str | None:
     tidy = _state["squashed"] != today
     tar, files, listed = snapshot_parts()
     have = set(r.names())
-    send = {name: lock.encrypt(tar), LEASE: _lease_bytes()}  # the last tidy's date: today's only once it's done
+    send = {name: lock.encrypt(tar), LEASE: _lease_bytes(),  # the last tidy's date: today's only once it's done
+            LATEST_LIST: lock.encrypt(json.dumps(listed).encode())}  # the list on its own too (decision 139)
     for digest, path in files.items():
         if FILE_PREFIX + digest + FILE_SUFFIX not in have:
             send[FILE_PREFIX + digest + FILE_SUFFIX] = lock.encrypt(path.read_bytes())
