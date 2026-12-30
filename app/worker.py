@@ -49,10 +49,20 @@ def save(**changes) -> dict:
     return data
 
 
+def address_ok(url: str) -> bool:
+    """https, or plain http to this computer itself (the online Elakku's copy on this laptop, 127.0.0.1:8090, and the
+    smoke test's): the key never crosses a network unlocked (decision 132)."""
+    from urllib.parse import urlsplit
+    if url.startswith("https://"):
+        return True
+    parts = urlsplit(url)
+    return parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def connect(url: str, key: str) -> dict:
     """Check the address and key with the online Elakku, then keep them."""
     url = url.strip().rstrip("/")
-    if not url.startswith("https://"):
+    if not address_ok(url):
         raise ValueError("Use the online address starting with https://, e.g. https://your-elakku.onrender.com")
     r = httpx.get(url + "/api/ping", headers=_headers(key.strip()), timeout=WAKE_WAIT)
     if r.status_code != 200:
@@ -65,7 +75,7 @@ def connect(url: str, key: str) -> dict:
 def pair_start(url: str) -> str:
     """Ask the online Elakku for a connection request; returns its page, where you press Connect."""
     url = url.strip().rstrip("/")
-    if not url.startswith("https://"):
+    if not address_ok(url):
         raise ValueError("Use the online address starting with https://, e.g. https://your-elakku.onrender.com")
     r = httpx.post(url + "/pair/start", timeout=WAKE_WAIT)  # a sleeping Render server takes a minute or two to wake
     if r.status_code != 200:

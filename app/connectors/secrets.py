@@ -64,8 +64,10 @@ def _keyring():
     try:
         import keyring
         from keyring.backends.fail import Keyring as FailKeyring
+        from keyring.backends.null import Keyring as NullKeyring
         kr = keyring.get_keyring()
-        return None if isinstance(kr, FailKeyring) else keyring
+        # The null keyring keeps nothing and says nothing: a key "saved" there was lost (30 Dec, found by the smoke test)
+        return None if isinstance(kr, (FailKeyring, NullKeyring)) else keyring
     except Exception:  # no keyring library or no backend
         return None
 

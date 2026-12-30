@@ -162,3 +162,29 @@ def test_only_one_copy_on_a_computer_answers_the_bot(monkeypatch):
     finally:
         other.close()
     assert telegram._only_copy(tok)  # once it stops, this one takes over
+
+
+def test_plain_http_only_to_this_computer():
+    """Decision 132: https, or plain http to this computer itself (the laptop copy, the smoke test); never elsewhere."""
+    for url in ("https://my-elakku.onrender.com", "http://127.0.0.1:8090", "http://localhost:8093", "http://[::1]:8090"):
+        assert worker.address_ok(url), url
+    for url in ("http://my-elakku.onrender.com", "http://127.0.0.1.evil.example", "http://127.0.0.1@evil.example/",
+                "ftp://127.0.0.1", "127.0.0.1:8090"):
+        assert not worker.address_ok(url), url
+    with pytest.raises(ValueError, match="https://"):
+        worker.pair_start("http://elakku.example")
+
+
+def test_a_keyring_that_keeps_nothing_counts_as_none(monkeypatch, tmp_path):
+    """Found 30 Dec by the smoke test: with the null keyring a "saved" key was silently lost; now the file is used."""
+    import keyring
+    from keyring.backends.null import Keyring as NullKeyring
+    from app.connectors import secrets
+    monkeypatch.setattr(secrets, "HOSTED", False)
+    monkeypatch.setattr(secrets, "FALLBACK", tmp_path / "secrets.json")
+    monkeypatch.setattr(keyring, "get_keyring", lambda: NullKeyring())
+    secrets._CACHE.clear()
+    secrets.set_secret("smoke_test_key", "kept")
+    secrets._CACHE.clear()
+    assert secrets.get_secret("smoke_test_key") == "kept" and (tmp_path / "secrets.json").exists()
+    assert "file" in secrets.backend_name()

@@ -3,6 +3,14 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.16 (30 December 2026)
+
+- **Connecting your computer to your online Elakku is now tested on real Windows and Linux computers** with every
+  update, the way you'll do it: press Connect, approve it online, and your computer starts asking for work.
+- Your computer can also connect to the online Elakku's copy running on the same computer (http://127.0.0.1).
+- On a computer whose password store keeps nothing, Elakku now uses its own protected file instead of losing the
+  connection key.
+
 ## 1.6.15 (30 December 2026)
 
 - **The online Elakku's last save before a nap is quicker.** It asked the storage for its full file list several times

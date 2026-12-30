@@ -70,6 +70,7 @@ def main() -> int:
             r = c.post("/login", data={"email": email, "password": first, "next": "/"})
             assert "/login" in str(r.url), "the old password still signs in"
         print("OK: reset-password link set a new password, and it signs in")
+        connect_this_computer(root, email, second)
         return 0
     except AssertionError:
         for log in root.rglob("workspace.log"):  # why a workspace didn't start
@@ -84,6 +85,31 @@ def main() -> int:
             server.wait(timeout=20)
         except subprocess.TimeoutExpired:
             server.kill()
+
+
+def connect_this_computer(root: Path, email: str, password: str) -> None:
+    """This computer's Elakku connects to the online one and asks it for work (decision 132), as on the owner's Windows
+    laptop from 1 January: the laptop asks (scripts/smoke_helper.py), the signed-in person presses Connect, the laptop
+    collects its key (its keyring on GitHub's machines) and asks for work. Off GitHub the keyring is never used: its
+    entries are shared by every Elakku on the computer, and a real one may be connected."""
+    laptop = root / "laptop"
+    env = {**os.environ, "ELAKKU_DATA_DIR": str(laptop / "data"), "ELAKKU_OUTPUT_DIR": str(laptop / "output"),
+           "ELAKKU_LOG_DIR": str(laptop / "logs"), "PYTHONUNBUFFERED": "1"}
+    if not os.environ.get("GITHUB_ACTIONS"):
+        env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"  # Elakku then keeps it in its file
+    for k in ("ELAKKU_DATA_DIR", "ELAKKU_OUTPUT_DIR", "ELAKKU_LOG_DIR"):
+        Path(env[k]).mkdir(parents=True, exist_ok=True)
+    helper = [sys.executable, str(HERE / "scripts" / "smoke_helper.py")]
+    out = subprocess.run(helper + ["ask", BASE], cwd=HERE, env=env, capture_output=True, text=True, timeout=600)
+    code = re.search(r"CODE (\S+)", out.stdout)
+    assert code, f"the laptop's connection request failed: {out.stdout} {out.stderr[-2000:]}"
+    with httpx.Client(base_url=BASE, timeout=120, follow_redirects=True) as c:
+        c.post("/login", data={"email": email, "password": password, "next": "/"})
+        r = c.post("/pair", data={"code": code.group(1), "back": ""}, headers={"origin": BASE})
+        assert r.status_code == 200 and "Connected" in r.text, f"Connect failed: {r.status_code}"
+    out = subprocess.run(helper + ["claim"], cwd=HERE, env=env, capture_output=True, text=True, timeout=900)
+    assert "TASK False" in out.stdout, f"the laptop didn't connect or ask for work: {out.stdout} {out.stderr[-2000:]}"
+    print("OK: this computer's Elakku connected to the online one and asked it for work")
 
 
 if __name__ == "__main__":
