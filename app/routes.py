@@ -322,7 +322,7 @@ def _mx(domain: str) -> bool:
 def _fetch(url: str) -> str:
     from .sources.fetch import Blocked, get
     try:
-        r = get(url, timeout=20)
+        r = get(url, timeout=20, count=False)  # an address lookup, not a search's page
     except Blocked:
         return ""
     return r.text if r else ""

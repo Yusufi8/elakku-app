@@ -60,7 +60,7 @@ def from_link(url: str) -> dict:
                           "Elakku capture button, or paste the description below.")
         return result
     try:
-        r = get(url)
+        r = get(url, count=False)  # a pasted link, not a search's page
     except Blocked:
         result["note"] = "The site's robots.txt asks tools not to read this page. Paste the description below."
         return result

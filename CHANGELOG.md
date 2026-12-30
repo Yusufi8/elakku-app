@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.18 (30 December 2026)
+
+- A job link you paste while a search is running no longer affects that search's report on which job sites answered.
+- The afternoon quick look's log now names a job site that turned it away, as the morning search's does.
+
 ## 1.6.17 (30 December 2026)
 
 - **A CV can no longer go missing when the online Elakku wakes up.** If one of your files couldn't be fetched back

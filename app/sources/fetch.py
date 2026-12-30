@@ -199,8 +199,9 @@ def _wait(host: str) -> None:
         time.sleep(wait)
 
 
-def get(url: str, *, accept_json: bool = False, timeout: float | None = None) -> Response | None:
-    """GET a page if robots.txt allows it (raises Blocked if not). Returns None on any failure (logged)."""
+def get(url: str, *, accept_json: bool = False, timeout: float | None = None, count: bool = True) -> Response | None:
+    """GET a page if robots.txt allows it (raises Blocked if not). Returns None on any failure (logged). count=False
+    for pages outside a search (a pasted link, an address lookup): they stay out of the running source's tally."""
     if not allowed(url):
         log.info("robots.txt disallows %s; skipped", url)
         raise Blocked(url)
@@ -211,13 +212,16 @@ def get(url: str, *, accept_json: bool = False, timeout: float | None = None) ->
                     timeout=timeout, max_bytes=MAX_BYTES * 6 if accept_json else MAX_BYTES)
     except (OSError, ValueError, http.client.HTTPException) as e:  # InvalidURL etc. are HTTPException, not OSError
         log.warning("Fetch failed %s: %s", url, type(e).__name__)
-        _count(f"{type(e).__name__} for {url}")
+        if count:
+            _count(f"{type(e).__name__} for {url}")
         return None
     if r.status_code >= 400:
         log.info("HTTP %s for %s", r.status_code, url)
-        _count(f"HTTP {r.status_code} for {url}")
+        if count:
+            _count(f"HTTP {r.status_code} for {url}")
         return None
-    _count()
+    if count:
+        _count()
     return r
 
 

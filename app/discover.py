@@ -77,6 +77,9 @@ def quick(db) -> int:
         return 0
     run = SessionLocal().get(DiscoveryRun, run_id)
     print(f"{datetime.now():%Y-%m-%d %H:%M} Quick look #{run.id} {run.status}: {run.added} new job(s).")
+    for line in (run.log or "").splitlines():  # a failed source, so the online log warns about it (decision 136:
+        if ": FAILED (" in line:  # 30 Dec, Shine's refusal was in the quick look's record but not in its log)
+            print(line)
     made = morning.fresh(db, since) if run.status == "done" else []
     if made:
         print(f"Quick look: CV made at once for {len(made)} strong new job(s): " + ", ".join(f"#{j.id}" for j in made))

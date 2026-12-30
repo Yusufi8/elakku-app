@@ -138,6 +138,27 @@ def test_the_quick_look_weighs_every_job_since_the_morning_search(monkeypatch):
     assert order == ["email", "search"] and seen["since"] == end  # asked although the search added nothing
 
 
+def test_the_quick_look_says_which_source_failed(monkeypatch, capsys):
+    """Decision 136: on 30 Dec quick look #47 recorded "shine: FAILED (SourceDown …)" but printed only its summary, so
+    the online log showed no warning (the morning search prints its whole record)."""
+    from app.db import SessionLocal
+    from app.hosted import jobs as hosted_jobs
+    s = SessionLocal()
+    look = DiscoveryRun(trigger="quick", status="done", added=0, stats_json="{}",
+                        log="shine: FAILED (SourceDown: all 6 page(s) failed, the last with HTTP 403 for "
+                            "https://www.shine.com/job-search/odoo-jobs)\ncutshort: 30 listings in 0s")
+    s.add(look)
+    s.commit()
+    monkeypatch.setattr(discover, "sync_email", lambda: "")
+    monkeypatch.setattr(discover, "run_discovery", lambda trigger, only=None: look.id)
+    monkeypatch.setattr(morning, "fresh", lambda db, since: [])
+    discover.quick(s)
+    out = capsys.readouterr().out
+    assert "shine: FAILED (SourceDown" in out and "cutshort: 30 listings" not in out  # only the failures
+    hosted_jobs.report(1, out)
+    assert "Daily search for #1: shine failed: SourceDown: all 6 page(s) failed" in capsys.readouterr().out
+
+
 def test_with_no_full_search_today_the_quick_look_counts_from_now():
     at = datetime(2026, 12, 30, 16)
     s = SimpleNamespace(query=lambda m: SimpleNamespace(filter=lambda *a: SimpleNamespace(all=lambda: [

@@ -122,3 +122,14 @@ def test_a_telegram_error_says_its_kind_and_never_the_key():
         "Conflict: terminated by other getUpdates request"  # Telegram's own words, as before
     leaked = said(httpx.ConnectError("for https://api.telegram.org/bot123456789:AAE-x_Yz/getUpdates"))
     assert "123456789" not in leaked and "AAE-x_Yz" not in leaked and "bot…/getUpdates" in leaked
+
+
+def test_a_pasted_link_or_address_lookup_stays_out_of_the_sources_tally(site):
+    """Known limit (a) of decision 134, closed: on the laptop app the search runs in a thread, and a link pasted
+    meanwhile counted in the running source's tally (hiding a refusal, or making a quiet source look failed)."""
+    fetch.pages_reset()
+    site["https://careers.example/job/1"] = 403
+    assert fetch.get("https://careers.example/job/1", count=False) is None
+    site["https://careers.example/job/2"] = "<html>a job</html>"
+    assert fetch.get("https://careers.example/job/2", count=False)
+    assert fetch.pages() == {"ok": 0, "failed": 0, "last": ""}
