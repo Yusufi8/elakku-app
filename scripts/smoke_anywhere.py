@@ -99,7 +99,8 @@ def connect_this_computer(root: Path, email: str, password: str) -> None:
         env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"  # Elakku then keeps it in its file
     for k in ("ELAKKU_DATA_DIR", "ELAKKU_OUTPUT_DIR", "ELAKKU_LOG_DIR"):
         Path(env[k]).mkdir(parents=True, exist_ok=True)
-    helper = [sys.executable, str(HERE / "scripts" / "smoke_helper.py")]
+    py = HERE / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")  # start.py's, with Elakku's packages
+    helper = [str(py if py.exists() else sys.executable), str(HERE / "scripts" / "smoke_helper.py")]
     out = subprocess.run(helper + ["ask", BASE], cwd=HERE, env=env, capture_output=True, text=True, timeout=600)
     code = re.search(r"CODE (\S+)", out.stdout)
     assert code, f"the laptop's connection request failed: {out.stdout} {out.stderr[-2000:]}"

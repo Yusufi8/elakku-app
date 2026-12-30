@@ -26,10 +26,11 @@ jobs:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)
     strategy:
       fail-fast: false
-      # macOS only on the private repository, which tests the very code the public copy is made from: on the public
-      # one GitHub often has no macOS machine for us and cancels the job after 15 minutes (25 Dec, decision 95).
+      # macOS on the private repository and on any run started by hand: on the public one GitHub often has no macOS
+      # machine for us and cancels the job after 15 minutes (25 Dec, decision 95), so pushes there leave it out; while
+      # the private repository's minutes are used up, a hand-started public run is where macOS is checked (decision 133).
       matrix:
-        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
+        os: ${{ fromJSON((github.event.repository.private || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest","macos-latest"]' || '["ubuntu-24.04","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -44,10 +45,10 @@ jobs:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}  # private: by hand only (decision 103)
     strategy:
       fail-fast: false
-      # The same four on the private repository; macOS left out on the public one (see smoke above). The last
-      # Windows run uses whatever Python the machine has.
+      # The same four on the private repository and on a run started by hand; macOS left out of public pushes (see
+      # smoke above). The last Windows run uses whatever Python the machine has.
       matrix:
-        include: ${{ fromJSON(github.event.repository.private && '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"macos-latest","launcher":"Elakku-macOS.command","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]' || '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]') }}
+        include: ${{ fromJSON((github.event.repository.private || github.event_name == 'workflow_dispatch') && '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"macos-latest","launcher":"Elakku-macOS.command","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]' || '[{"os":"ubuntu-24.04","launcher":"Elakku-Linux.sh","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"1"},{"os":"windows-latest","launcher":"Elakku-Windows.cmd","force_uv":"0"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
