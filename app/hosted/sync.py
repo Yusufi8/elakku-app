@@ -141,7 +141,7 @@ def where_to(text: str) -> tuple[str, str]:
 
 
 def lease(r=None) -> dict | None:
-    """{"holder", "until"} as last written, or None."""
+    """{"holder", "until", "tidied"} as last written, or None."""
     r = r or remote()
     if LEASE not in r.names():
         return None
@@ -167,9 +167,12 @@ def held_by_other(r=None) -> str:
     return d["holder"] if _live(d) and d["holder"] != HOLDER else ""
 
 
-def _lease_bytes(minutes: int = LEASE_MINUTES) -> bytes:
+def _lease_bytes(minutes: int = LEASE_MINUTES, tidied: str = "") -> bytes:
+    """Who writes the data and until when; also the day the storage was last tidied (decision 128: a fresh process,
+    as after each of Render's cold starts, would otherwise tidy again)."""
     until = datetime.now(timezone.utc) + timedelta(minutes=minutes)
-    return json.dumps({"holder": HOLDER, "until": until.isoformat(timespec="seconds")}).encode()
+    return json.dumps({"holder": HOLDER, "until": until.isoformat(timespec="seconds"),
+                       "tidied": tidied or _state.get("squashed", "")}).encode()
 
 
 def take_lease(r=None) -> None:
@@ -555,9 +558,13 @@ def _save(force: bool) -> str | None:
                     "to get it (its changes since the last save aren't in the storage).", _state["blocked"], newer)
         return None
     name = f"{PREFIX}{now:{STAMP}}{SUFFIX}"
+    today = f"{now:%Y-%m-%d}"
+    if not _state["squashed"]:  # a fresh process (each of Render's cold starts): when was the storage last tidied?
+        _state["squashed"] = str((lease(r) or {}).get("tidied", ""))
+    tidy = _state["squashed"] != today
     tar, files, listed = snapshot_parts()
     have = set(r.names())
-    send = {name: lock.encrypt(tar), LEASE: _lease_bytes()}
+    send = {name: lock.encrypt(tar), LEASE: _lease_bytes(tidied=today if tidy else "")}
     for digest, path in files.items():
         if FILE_PREFIX + digest + FILE_SUFFIX not in have:
             send[FILE_PREFIX + digest + FILE_SUFFIX] = lock.encrypt(path.read_bytes())
@@ -571,7 +578,7 @@ def _save(force: bool) -> str | None:
     RESTORED.write_text(name)
     _state["signature"], _state["saved"] = sig, now.isoformat(timespec="minutes")
     _state.setdefault("needs", {})[name] = set(listed.values())
-    if _state["squashed"] != f"{now:%Y-%m-%d}":  # once a day: files no kept snapshot needs go, then history goes
+    if tidy:  # once a day: files no kept snapshot needs go, then history goes
         needs, readable = set(), True
         for n in keep + [name]:
             if _state["needs"].get(n) is None:
@@ -583,7 +590,7 @@ def _save(force: bool) -> str | None:
             r.put({}, unused)
         _state["needs"] = {n: _state["needs"][n] for n in keep + [name]}
         r.squash()
-        _state["squashed"] = f"{now:%Y-%m-%d}"
+        _state["squashed"] = today
     size = sum(len(d) for d in send.values())
     new = sum(1 for n in send if n.startswith(FILE_PREFIX))
     log.info("Saved %s (%s KB sent, %s new file(s)) to %s", name, size // 1024, new, where_to(SYNC_REMOTE)[0])

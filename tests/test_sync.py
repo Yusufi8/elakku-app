@@ -506,9 +506,31 @@ def test_stored_files_no_snapshot_needs_are_removed_once_a_day(server, monkeypat
     (root / "users" / "1" / "output" / "cv.pdf").unlink()  # the account deleted that CV
     (root / "session_secret.key").write_text("changed")
     monkeypatch.setattr(sync, "SYNC_KEEP", 1)
-    sync._state["squashed"] = ""  # a new day
+    sync._state["squashed"] = "2026-12-01"  # a new day
     sync.save()
     assert not [p for p in storage.iterdir() if p.name.startswith(sync.FILE_PREFIX)]
+
+
+def test_a_fresh_process_tidies_the_storage_only_once_a_day(server, monkeypatch):
+    """Decision 128: the clean-up's day was only in memory, so each of Render's cold starts would tidy again (up to 4
+    kept snapshots fetched and a history squash, some 20 times a day)."""
+    root, storage = server
+    sync.restore()
+    fill(root)
+    squashed, read = [], []
+    monkeypatch.setattr(sync.FolderRemote, "squash", lambda self: squashed.append(1))
+    real = sync._listed_in
+    monkeypatch.setattr(sync, "_listed_in", lambda r, n, lock: (read.append(n), real(r, n, lock))[1])
+    sync.save()
+    assert len(squashed) == 1  # the day's first save tidies
+    monkeypatch.setattr(sync, "_state", {"signature": None, "squashed": ""})  # a cold start, the same day
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha K"}')
+    sync.save()
+    assert len(squashed) == 1 and read == []  # the lease said it was done today
+    sync._state["squashed"] = "2026-12-01"  # the next day
+    (root / "users" / "1" / "data" / "master_profile.json").write_text('{"name": "Asha Rao"}')
+    sync.save()
+    assert len(squashed) == 2
 
 
 def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):

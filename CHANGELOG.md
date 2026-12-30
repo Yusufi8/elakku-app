@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.12 (30 December 2026)
+
+- **Less work each time the online Elakku wakes up.** Its daily tidy-up of the storage (old copies cleared, history
+  shortened) now happens once a day, as meant, instead of after every nap.
+
 ## 1.6.11 (30 December 2026)
 
 - **The online Elakku keeps count of the free plan's allowance across its naps.** Render's free plan starts it afresh
