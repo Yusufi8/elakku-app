@@ -533,6 +533,30 @@ def test_a_fresh_process_tidies_the_storage_only_once_a_day(server, monkeypatch)
     assert len(squashed) == 2
 
 
+def test_a_mail_check_with_nothing_new_makes_no_save(server):
+    """Decision 129: Gmail's last_sync, rewritten on every replies check, made a 1.35 MB save each time."""
+    import json
+    root, storage = server
+    sync.restore()
+    fill(root)
+    conn = root / "users" / "1" / "data" / "connections.json"
+    conn.write_text(json.dumps({"gmail": {"email": "asha@example.test", "last_sync": "2026-12-30T11:04:49"},
+                                "telegram": {"offset": 7}}))
+    sync.save()
+    conn.write_text(json.dumps({"gmail": {"email": "asha@example.test", "last_sync": "2026-12-30T12:04:49"},
+                                "telegram": {"offset": 7}}))
+    assert sync.save() is None  # only the check's time changed
+    conn.write_text(json.dumps({"gmail": {"email": "asha@example.test", "last_sync": "2026-12-30T13:04:49",
+                                          "last_result": {"emails": 1}}, "telegram": {"offset": 7}}))
+    assert sync.save()  # something found: saved, with the newest last_sync
+    wipe(root)
+    sync.restore()
+    assert json.loads(conn.read_text())["gmail"]["last_sync"] == "2026-12-30T13:04:49"
+    sync.mark_unchanged()
+    conn.write_text("not json any more")
+    assert sync.save()  # unreadable: counted by size and time, as before
+
+
 def test_logs_and_the_laptops_last_visit_dont_make_new_snapshots(server):
     root, storage = server
     sync.restore()

@@ -3,6 +3,11 @@
 Each release is on the [Releases page](https://github.com/Yusufi8/elakku-app/releases) with the double-click zip
 and the Android app. Newest first.
 
+## 1.6.13 (30 December 2026)
+
+- **Fewer saves with nothing new in them.** Checking your mail used to count as a change by itself, so the online
+  Elakku saved your data after every check even when no email had come; now it saves when something really changed.
+
 ## 1.6.12 (30 December 2026)
 
 - **Less work each time the online Elakku wakes up.** Its daily tidy-up of the storage (old copies cleared, history

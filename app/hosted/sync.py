@@ -372,12 +372,41 @@ def restore() -> str:
 _state = {"signature": None, "squashed": "", "saved": ""}
 
 
+# Values rewritten on every routine check, left out of the change check (decision 129): Gmail's last_sync changed on
+# every replies check, so each one made a save with nothing new. They still go with the next real save.
+QUIET_KEYS = {"connections.json": (("gmail", "last_sync"),)}
+
+
+def _quiet_view(f: Path) -> str | None:
+    """The file's content without its quiet values, as a hash; None when it can't be read that way."""
+    try:
+        d = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict):
+        return None
+    for *where, key in QUIET_KEYS[f.name]:
+        node = d
+        for k in where:
+            node = node.get(k) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(key, None)
+    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+
 def signature() -> tuple:
-    """Changes whenever any file that goes into a snapshot changes."""
+    """Changes whenever any file that goes into a snapshot changes (beyond its quiet values)."""
     files = [f for f in [STORE_PATH, *HOSTED_ROOT.glob("*.key"), *(HOSTED_ROOT / n for n in SERVER_FILES)]
              if f.exists()] + [f for f, _ in user_files()]
-    stats = [(str(f), f.stat()) for f in files]
-    return tuple(sorted((name, s.st_size, s.st_mtime_ns) for name, s in stats))
+    out = []
+    for f in files:
+        view = _quiet_view(f) if f.name in QUIET_KEYS else None
+        if view is None:
+            st = f.stat()
+            out.append((str(f), st.st_size, st.st_mtime_ns))
+        else:
+            out.append((str(f), view, 0))
+    return tuple(sorted(out))
 
 
 def newer_than_ours(r) -> str:
